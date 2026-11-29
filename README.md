@@ -2,7 +2,7 @@
 
 # ReFrameVideo
 
-English · [中文](README_zh.md) · [LoRA](https://huggingface.co/VoidEclipseAI/ReFrameVideo-LoRA) · [Installation](docs/INSTALL.md) · [Tutorial](web/ui/tutorial-en.md)
+English · [中文](README_zh.md) · [LoRA](https://huggingface.co/VoidEclipseAI/ReFrameVideo-LoRA) · [Installation](docs/INSTALL.md) · [Tutorial](web/ui/tutorial-en.md) · [Changelog](CHANGELOG.md)
 
 **An open-source toolkit for editing and regenerating video frames: change anything, freely.**
 

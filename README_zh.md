@@ -2,7 +2,7 @@
 
 # ReFrameVideo
 
-[English](README.md) · 中文 · [LoRA](https://huggingface.co/VoidEclipseAI/ReFrameVideo-LoRA) · [安装指南](docs/安装.md) · [新手教程](web/ui/tutorial-zh.md)
+[English](README.md) · 中文 · [LoRA](https://huggingface.co/VoidEclipseAI/ReFrameVideo-LoRA) · [安装指南](docs/安装.md) · [新手教程](web/ui/tutorial-zh.md) · [更新日志](CHANGELOG_zh.md)
 
 **开源的视频画面编辑与生成：自由改动画面里的一切。**
 
