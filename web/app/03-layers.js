@@ -40,20 +40,62 @@ function renderLayers() {
     (!S.d ? "" : T`<div class="layer bg ${S.bgVisible ? "" : "hidden"}"><span class="ic eye bgeye ${S.bgVisible ? "" : "off"}" role="button" title="显示 / 隐藏背景">${IC(S.bgVisible ? "eye" : "eye-off")}</span><span class="ic lock bglock" title="背景固定不动">${IC("lock")}</span>
       <span class="thumb"><img src="${S.d ? `/api/p/${S.pid}/bgthumb/${S.d.current}.png?n=${objs().length}&r=${rev()}` : ""}" alt=""></span>
       <div class="meta"><div class="nm" title="原视频里所有图层以外的部分">背景</div><div class="rg">原视频</div></div></div>`);
+  const trow = (head, bar) => `<div class="trow">${head}${bar}</div>`;   // 一行 = 左边的轨道头 + 右边的轨道
   $("#objBars").innerHTML = list.map((o) => { const [bs, be] = bodySpan(o) || [o.start, o.start - 1];
-    return (canRetime(o) && typeof clipBar === "function" ? clipBar(o)     // 普通图层：片段轨道（07j-cliptrack.js）
+    return trow(tlHead(o), canRetime(o) && typeof clipBar === "function" ? clipBar(o)     // 普通图层：片段轨道（07j-cliptrack.js）
     : T`<div class="bar ${S.sel.has(o.id) ? "sel" : ""} ${o.shape ? "shapebar" : ""}" data-oid="${o.id}" title="${esc(o.name)}${uiLanguage === "en" ? `: frames ${bs}–${be}` : `：第 ${bs}–${be} 帧`}"><div class="seg" style="left:${fx(bs)}%;width:${Math.max(fx(be) - fx(bs), 0.5)}%;background:${o.color}"><span class="bar-nm">${esc(o.name)}</span>` +
     (o.shape && !o.motion ? T`<i class="bh" data-e="start" title="拖动：${shapeKind(o)}从第几帧开始"></i><i class="bh" data-e="end" title="拖动：${shapeKind(o)}到第几帧结束"></i>` : "") + `</div>` +
     (o.motion && typeof motionBarKeys === "function" ? motionBarKeys(o) : "") + `</div>`) +   // 运动蒙版：色条上是关键帧 ◆，帧范围跟着关键帧
     (o.shape ? "" : extsOf(o).map((m) => { const s = m.start ?? 0, e = m.end ?? S.d.n - 1;      // 跟随蒙版的色条：两头可拖改帧范围
-      return T`<div class="bar shapebar extbar ${extSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-ext="${m.id}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
-        T('<i class="bh" data-e="start" title="拖动：跟随蒙版从第几帧开始"></i><i class="bh" data-e="end" title="拖动：跟随蒙版到第几帧结束"></i></div></div>'); }).join("") +
+      return trow(tlHead(o, m.name || ""), T`<div class="bar shapebar extbar ${extSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-ext="${m.id}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
+        T('<i class="bh" data-e="start" title="拖动：跟随蒙版从第几帧开始"></i><i class="bh" data-e="end" title="拖动：跟随蒙版到第几帧结束"></i></div></div>')); }).join("") +
       (o.keep_masks || []).map((m) => { const s = m.start ?? 0, e = m.end ?? S.d.n - 1;      // 主体局部保留的色条
-        return T`<div class="bar shapebar extbar ${keepSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-keep="${esc(m.id)}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
-          T('<i class="bh" data-e="start" title="拖动：主体局部保留从第几帧开始"></i><i class="bh" data-e="end" title="拖动：主体局部保留到第几帧结束"></i></div></div>'); }).join("")); }
-  ).join("");
+        return trow(tlHead(o, m.name || ""), T`<div class="bar shapebar extbar ${keepSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-keep="${esc(m.id)}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
+          T('<i class="bh" data-e="start" title="拖动：主体局部保留从第几帧开始"></i><i class="bh" data-e="end" title="拖动：主体局部保留到第几帧结束"></i></div></div>')); }).join("")); }
+  ).join("") + (S.d ? tlBgRow() : "");                               // 最下面：背景（同图层列表最后一行）
+  if (typeof placePlayLine === "function") placePlayLine();        // 内容重写了：播放头竖线放回去（07j-cliptrack.js）
   renderProps();
 }
+const tlThumbs = new Set();                                          // 轨道头显示去底缩略图的图层（点名字切换，只在这次打开页面里记着）
+function tlHead(o, sub) {                                            // 时间轴左边的轨道头：图层 = 眼睛 + 锁 + 名字（点名字 ⇄ 去底缩略图）；主体扩绘区 / 局部保留 = 缩进的名字
+  if (sub !== undefined) return `<div class="thead sub" data-oid="${o.id}" title="${esc(sub)}"><span class="tnm">${esc(sub)}</span></div>`;
+  const on = o.shape ? !o.off : o.visible;
+  const pic = !o.shape && tlThumbs.has(o.id);                        // 蒙版图层没有画面：只有名字
+  return `<div class="thead ${S.sel.has(o.id) ? "sel" : ""}" data-oid="${o.id}">` +
+    `<span class="ic teye ${on ? "" : "off"}" role="button" title="${o.shape ? T("启用 / 停用这个蒙版（H）") : T("显示 / 隐藏（H）")}">${IC(on ? "eye" : "eye-off")}</span>` +
+    `<span class="ic tlock ${o.locked ? "" : "off"}" role="button" title="${o.locked ? T("已锁定（点一下解锁）") : T("锁定")}">${IC(o.locked ? "lock" : "unlock")}</span>` +
+    (pic ? `<img class="tthumb" src="${layerThumb(o)}" alt="${esc(o.name)}" title="${esc(o.name)}${T("（点一下换回名字）")}">`
+      : `<span class="tnm" title="${esc(o.name)}${o.shape ? "" : T("（点一下换成缩略图）")}">${esc(o.name)}</span>`) + `</div>`;
+}
+function tlBgRow() {                                                 // 背景轨道：眼睛 = 显示 / 隐藏背景（同图层列表），点名字 ⇄ 缩略图；轨道整段，点 / 拖 = 换帧
+  const pic = tlThumbs.has("bg");
+  return `<div class="trow"><div class="thead tbg"><span class="ic teye bgeye ${S.bgVisible ? "" : "off"}" role="button" title="${T("显示 / 隐藏背景")}">${IC(S.bgVisible ? "eye" : "eye-off")}</span>` +
+    `<span class="ic tlock" title="${T("背景固定不动")}">${IC("lock")}</span>` +
+    (pic ? `<img class="tthumb" src="/api/p/${S.pid}/bgthumb/${S.d.current}.png?n=${objs().length}&r=${rev()}" alt="" title="${T("背景")}${T("（点一下换回名字）")}">`
+      : `<span class="tnm" title="${T("原视频里所有图层以外的部分")}${T("（点一下换成缩略图）")}">${T("背景")}</span>`) +
+    `</div><div class="bar bgbar"><div class="bgseg" style="left:0;width:100%"><span class="bar-nm">${T("背景")}</span></div></div></div>`;
+}
+const layerEye = (o) => commit([o], toggleVis, o.shape ? T("启用 / 停用蒙版") : T("显示 / 隐藏"));   // 图层列表和时间轴轨道头共用
+const layerLock = (o) => commit([o], (x) => { x.locked = !x.locked; }, T("锁定"));
+$("#objBars").addEventListener("click", (e) => {                     // 轨道头：眼睛 / 锁同图层列表；点名字 = 换成去底缩略图；点别处 = 和点这一行的轨道一样（选中）
+  const h = e.target.closest(".thead");
+  if (!h || !S.d) return;
+  if (h.classList.contains("tbg")) {                                 // 背景轨道头
+    if (e.target.closest(".teye")) { S.bgVisible = !S.bgVisible; renderLayers(); return draw(); }
+    if (e.target.closest(".tnm, .tthumb")) { if (tlThumbs.has("bg")) tlThumbs.delete("bg"); else tlThumbs.add("bg"); renderLayers(); }
+    return;
+  }
+  const o = obj(h.dataset.oid);
+  if (!o) return;
+  if (e.target.closest(".teye")) return layerEye(o);
+  if (e.target.closest(".tlock")) return layerLock(o);
+  if (!o.shape && !h.classList.contains("sub") && e.target.closest(".tnm, .tthumb")) {   // 点名字 / 缩略图：两者切换
+    if (tlThumbs.has(o.id)) tlThumbs.delete(o.id); else tlThumbs.add(o.id);
+    return renderLayers();
+  }
+  const bar = h.parentNode.querySelector(".bar");
+  if (bar) bar.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey }));
+});
 
 $("#layerList").addEventListener("click", (e) => {
   if (e.target.closest(".part-add")) return;
@@ -82,8 +124,8 @@ $("#layerList").addEventListener("click", (e) => {
     select(o.id);
     renderLayers(); return draw();
   }
-  if (eye) return commit([o], toggleVis, o.shape ? T("启用 / 停用蒙版") : T("显示 / 隐藏"));
-  if (lock) return commit([o], (x) => { x.locked = !x.locked; }, T("锁定"));
+  if (eye) return layerEye(o);
+  if (lock) return layerLock(o);
   if (more) return openLayerMenu(o, more);
   if (o.shape && (S.i < o.start || S.i > o.end)) S.i = o.start;   // 固定蒙版：不在它的帧范围里就跳过去（画面上画出它的框）
   select(o.id, e.shiftKey || e.ctrlKey);
@@ -963,7 +1005,7 @@ $("#objBars").addEventListener("click", (e) => {
   if (kid) (S.keepSel ||= {})[o.id] = kid; else if (S.keepSel) delete S.keepSel[o.id];
   if (mid) (S.extSel ||= {})[o.id] = mid;
   const s = m ? m.start ?? 0 : o.start, en = m ? m.end ?? S.d.n - 1 : o.end;
-  if (S.i < s || S.i > en) S.i = s;
+  if (!bar.classList.contains("cbar") && (S.i < s || S.i > en)) S.i = s;   // 片段轨道：点空白处 = 换帧（07j-cliptrack.js），不跳
   select(o.id, !m && (e.shiftKey || e.ctrlKey));
   renderLayers(); draw();
 });
@@ -974,11 +1016,12 @@ $("#objBars").addEventListener("click", (e) => {
   try { const v = +localStorage.getItem(KEY); if (v) set(v); } catch {}
   g.addEventListener("pointerdown", (e) => {
     e.preventDefault(); g.setPointerCapture(e.pointerId);
-    const y0 = e.clientY, h0 = $("#objBars").getBoundingClientRect().height;
+    const top = parseFloat(getComputedStyle($("#timeline")).getPropertyValue("--tltop")) || 0;   // 上面的时间尺 + 原视频两行（canvas.css）
+    const y0 = e.clientY, h0 = $("#tlScroll").getBoundingClientRect().height - top;
     const mv = (ev) => set(h0 + (y0 - ev.clientY));                 // 往上拖 = 变高（画面跟着变矮）
     const up = () => {
       g.removeEventListener("pointermove", mv); g.removeEventListener("pointerup", up);
-      try { localStorage.setItem(KEY, Math.round($("#objBars").getBoundingClientRect().height)); } catch {}
+      try { localStorage.setItem(KEY, Math.round($("#tlScroll").getBoundingClientRect().height - top)); } catch {}
     };
     g.addEventListener("pointermove", mv); g.addEventListener("pointerup", up);
   });

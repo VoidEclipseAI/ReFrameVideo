@@ -71,9 +71,10 @@ function renderVseg() {
     : "";
   const tr = $("#vsegTrack");                                        // 「原视频」轨（2026-12-05）：一直显示；点一段 = 选中（Ctrl+B 切原视频，07j-cliptrack.js）
   tr.hidden = false;
-  tr.innerHTML = `<span class="vseg-lbl">${T("原视频")}</span>` + segs.map(([a, b, keep], k) =>
+  tr.innerHTML = `<i class="vseg-ph"></i>` + segs.map(([a, b, keep], k) =>
     `<div class="vseg-seg ${keep ? "kept" : ""} ${k === cur ? "on" : ""} ${S.clipFocus === "vseg" && S.vsegSel === k ? "vsel" : ""}" data-k="${k}" style="left:${fx(a)}%;width:${Math.max(fx(b) - fx(a), 0.5)}%" title="${en ? `Original video, frames ${a}–${b}: ${keep ? "keep original" : "edits apply"}. Click to select, Ctrl+B cuts at the playhead` : `原视频第 ${a}–${b} 帧：${keep ? "保持原视频" : "生效"}。点一下选中，Ctrl+B 在播放头切开`}"></div>`).join("") +
     (S.d.vseg ? S.d.vseg.cuts : []).map((f, j) => `<i class="vseg-cut" data-j="${j}" style="left:${fx(f)}%" title="${en ? `Cut at frame ${f}. Drag to move, double-click to delete` : `切点：第 ${f} 帧。拖动改位置，双击删除`}"></i>`).join("");
+  if (typeof placePlayLine === "function") placePlayLine();        // 新画的竖线摆到播放头
 }
 function vsegMarkCur() {                                             // 换帧时只改「当前段」的描边
   if (!S.d || !S.d.vseg) return;
@@ -105,13 +106,13 @@ $("#vsegList").addEventListener("click", (e) => {
   if (row && !e.target.closest("select, input")) { S.i = vsegSegs()[+row.dataset.k][0]; draw(); }   // 点一行 = 跳到这段开头
 });
 
-// 时间轴「分段」一行：拖竖线 = 改切点位置（限制在相邻切点之间），双击删除；点某一段 = 跳到这段开头
+// 时间轴「分段」一行：拖竖线 = 改切点位置（限制在相邻切点之间），双击删除；点某一段 = 播放头到点的那一帧
 let vsegDown = null;                                                 // 双击：拖的时候会重画，dblclick 不可靠，按两次按下的间隔判断
 $("#vsegTrack").addEventListener("mousedown", (e) => {
-  if (!S.d || !S.d.vseg || e.button !== 0) return;
-  const c = e.target.closest(".vseg-cut"), seg = e.target.closest(".vseg-seg");
+  if (!S.d || e.button !== 0) return;                               // 没分段时也有一整段（点了换帧）
+  const c = S.d.vseg && e.target.closest(".vseg-cut"), seg = e.target.closest(".vseg-seg");
   if (!c) {
-    if (seg) { S.i = vsegSegs()[+seg.dataset.k][0]; draw(); }
+    if (seg) { S.i = frameAtX(e.clientX); draw(); }                // 点哪里播放头就到哪里
     return;
   }
   e.preventDefault(); e.stopPropagation();
@@ -123,7 +124,7 @@ $("#vsegTrack").addEventListener("mousedown", (e) => {
   let f = null;
   const move = (ev) => {
     if (f === null && Math.abs(ev.clientX - x0) < 3) return;
-    f = Math.max(lo, Math.min(hi, Math.round(Math.min(Math.max((ev.clientX - r.left) / r.width, 0), 1) * (n - 1))));
+    f = Math.max(lo, Math.min(hi, frameAtX(ev.clientX)));
     c.style.left = fx(f) + "%";
     setLog(uiLanguage === "en" ? `Cut at frame ${f}` : `切点：第 ${f} 帧`);
   };

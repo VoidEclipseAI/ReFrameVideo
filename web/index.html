@@ -162,6 +162,7 @@
       <span id="counter">0 / 0</span>
       <button id="firstFrameBtn" class="icon-btn" data-icon="skip-back" title="第一帧" aria-label="第一帧"></button>
       <button id="lastFrameBtn" class="icon-btn" data-icon="skip-forward" title="最后一帧" aria-label="最后一帧"></button>
+      <button id="splitBtn" class="icon-btn" data-icon="clip-split" title="分割（Ctrl+B）：在播放头把选中的片段切开；没选片段 = 选中图层在播放头上的那个片段；选中了「原视频」轨 = 切原视频" aria-label="分割"></button>
       <button id="cacheBtn" class="icon-btn" data-icon="zap" title="缓存整段" aria-label="缓存整段"></button>
       <button id="trimBtn" class="icon-btn" data-icon="scissors" title="切出选区：时间轴蓝色选区以外的帧去掉，另存成新项目（原项目不动）" aria-label="切出选区"></button>
       <span id="loading"></span>
@@ -169,12 +170,21 @@
     </div>
     <div id="timeline">
       <div id="barsGrip" title="上下拖：调高 / 调低下面图层条的区域（双击恢复）"></div>
-      <div id="track">
-        <div id="range"><div class="handle" data-h="start"></div><div class="handle" data-h="end"></div></div>
-        <div id="playhead"></div>
+      <div id="tlScroll">
+        <div id="tlInner">
+          <div class="trow trow-ruler">
+            <div class="thead"><input type="range" id="tlZoom" min="0" max="100" step="1" value="0" title="缩放时间轴（Ctrl+滚轮）" aria-label="缩放时间轴"></div>
+            <div id="track">
+              <div id="tlTicks"></div>
+              <div id="range"><div class="handle" data-h="start"></div><div class="handle" data-h="end"></div></div>
+              <div id="playhead"></div>
+            </div>
+          </div>
+          <div class="trow trow-vseg"><div class="thead"><span class="tnm">原视频</span></div><div id="vsegTrack" hidden></div></div>
+          <div id="objBars"></div>
+        </div>
       </div>
-      <div id="vsegTrack" hidden></div>
-      <div id="objBars"></div>
+      <div id="playLine"></div>
     </div>
   </section>
 <aside id="sidebar" aria-label="面板">

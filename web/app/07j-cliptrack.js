@@ -94,10 +94,17 @@ $("#objBars").addEventListener("mousedown", (e) => {
   const say = (c) => setLog(uiLanguage === "en" ? `${o.name}: frames ${c.at}–${c.at + c.len - 1}, source ${c.src}–${clLast(c)}`
     : `${o.name}：第 ${c.at}–${c.at + c.len - 1} 帧，原视频 ${c.src}–${clLast(c)}`);
   let moved = false, cur = null;
+  const targets = clSnapTargets(o.id, c0.id), thr = CL_SNAP_PX * (n - 1) / r.width;   // 吸附：7 像素以内（换算成帧，跟着缩放）
   const move = (ev) => {
     if (!moved && Math.abs(ev.clientX - x0) < 3 && Math.abs(ev.clientY - y0) < 4) return;
     moved = true;
-    const d = df(ev);
+    let d = df(ev), snapT = null;
+    if (!ev.altKey) {                                                // 按住 Alt = 不吸附
+      const ed = edge === "move" ? [c0.at + d, c0.at + c0.len + d] : edge === "start" ? [c0.at + d] : [c0.at + c0.len + d];
+      const s = clSnap(ed, targets, thr);
+      if (s) { d += s.g; snapT = s.t; }
+    }
+    showSnap(snapT);
     if (edge === "move") {
       const row = Math.max(0, Math.min(31, c0.row + Math.round((ev.clientY - y0) / (CL_ROW_H + CL_ROW_GAP))));
       cur = { ...c0, at: Math.max(-(n - 1), Math.min(n - 1, c0.at + d)), row };
@@ -110,19 +117,171 @@ $("#objBars").addEventListener("mousedown", (e) => {
     }
     show(cur); say(cur);
   };
-  const up = () => {
+  const up = (ev) => {
     removeEventListener("mousemove", move); removeEventListener("mouseup", up);
-    if (!moved || !cur) return;
+    showSnap(null);
+    if (!moved) { S.i = frameAtX(ev.clientX); return draw(); }      // 只点了一下：选中，播放头跳到点的那一帧
+    if (!cur) return;
     clDragged = true; setTimeout(() => { clDragged = false; }, 0);
     if (edge === "move") cur.row = clFitRow(list, cur, cur.row);
     clSave(o, clReplace(o, cur), edge === "move" ? T("片段：移动") : T("片段：截取"), cur.id);
   };
   addEventListener("mousemove", move); addEventListener("mouseup", up);
 });
+// ---------- 吸附（像剪映）：拖片段 / 两端靠近播放头、别的片段的头尾、视频头尾、原视频切点时对齐 ----------
+// 边界用「片段从第 at 帧开始、到第 at+len 帧之前结束」：吸到播放头 = 从播放头这一帧开始 / 在播放头之前结束
+const CL_SNAP_PX = 10;
+function clSnapTargets(oid, cid) {
+  const t = [0, S.d.n, S.fi ?? S.i, ...(S.d.vseg ? S.d.vseg.cuts : [])];
+  for (const o of objs()) if (!o.parent_id && canRetime(o)) for (const c of clList(o)) if (!(o.id === oid && c.id === cid)) t.push(c.at, c.at + c.len);
+  return t;
+}
+function clSnap(edges, targets, thr) {                               // 最近的那个吸附点：{g = 要补的帧数, t = 吸到哪一帧}；都太远 = null
+  let best = null;
+  for (const e of edges) for (const t of targets) {
+    const g = t - e;
+    if (Math.abs(g) <= thr && (!best || Math.abs(g) < Math.abs(best.g))) best = { g, t };
+  }
+  return best;
+}
+const SNAP_LINE = Object.assign(document.createElement("div"), { className: "snapline" });
+function showSnap(t) {                                               // 吸到了：在那一帧画一条黄线
+  if (t === null || !S.d) return SNAP_LINE.remove();
+  $("#objBars").appendChild(SNAP_LINE);
+  SNAP_LINE.style.left = `calc(var(--tlhead) + (100% - var(--tlhead)) * ${Math.min(1, Math.max(0, t / Math.max(S.d.n - 1, 1)))})`;
+}
+
+// ---------- 右键片段：分割 / 定格 / 复制 / 倒放 / 速度 / 删除（都能撤销，和「时间」面板同一套） ----------
+$("#objBars").addEventListener("contextmenu", (e) => {
+  const el = e.target.closest(".clip"), bar = el && el.closest(".bar"), o = bar && obj(bar.dataset.oid);
+  if (!el || !o || !S.d || e.target.closest(".mk, .rtcut")) return;    // ◆ 有自己的右键菜单（07g-motion.js）
+  e.preventDefault();
+  const c = clList(o).find((x) => x.id === el.dataset.cid);
+  if (!c) return;
+  if (!S.sel.has(o.id) || S.sel.size > 1) select(o.id);
+  S.clipSel = { oid: o.id, cid: c.id }; S.clipFocus = "clip";
+  renderLayers();
+  const t = S.fi ?? S.i, en = uiLanguage === "en", hold = c.speed === 0, on = t >= c.at && t < c.at + c.len;
+  const it = (act, label, extra = "") => `<div data-act="${act}"${extra}>${label}</div>`;
+  const m = $("#layerMenu");
+  m.innerHTML = `<div class="note">${esc(o.name)} · ${en ? `frames ${c.at}–${c.at + c.len - 1}` : `第 ${c.at}–${c.at + c.len - 1} 帧`}</div>` +
+    (t > c.at && t < c.at + c.len ? it("split", T("在播放头分割（Ctrl+B）")) : `<div class="note">${T("播放头不在这个片段中间：不能分割")}</div>`) +
+    (!hold && on ? it("freeze", T("在播放头定格 1 秒")) : "") +
+    it("dup", T("复制片段")) +
+    (hold ? "" : `<div class="sep"></div>` + it("rev", (c.rev ? "✓ " : "") + T("倒放")) +
+      [0.5, 1, 2].map((v) => it("speed", (c.speed === v ? "✓ " : "") + `${v}×`, ` data-v="${v}"`)).join("")) +
+    (clMergeNext(o, c) ? it("merge", T("与下一段合并")) : "") +
+    `<div class="sep"></div>` + it("reset", T("还原整个图层（照原时间）")) + it("del", T("删除片段（Delete）"), ' class="danger"');
+  m.hidden = false;
+  m.style.left = Math.min(e.clientX, innerWidth - 230) + "px";
+  m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + "px";
+  m.onclick = (ev) => {
+    const a = ev.target.closest("[data-act]");
+    if (!a) return;
+    m.hidden = true;
+    const act = a.dataset.act;
+    if (act === "split") return clSplit(o);
+    if (act === "freeze") return clFreeze(o);
+    if (act === "del") return clDelete(o);
+    if (act === "reset") return rtEdit({ clips: null }, T("片段：照原时间"), o);   // 同「时间」面板的「照原时间」：去掉所有片段
+    if (act === "merge") {                                           // 两段接得上（同一处切开的）：合回一段
+      const r = clMergeNext(o, c);
+      if (r) return clSave(o, clReplace(o, r.m).filter((x) => x.id !== r.n.id), T("片段：合并"), c.id);
+      return;
+    }
+    if (act === "dup") {                                             // 副本放在同一时间，换到下面没有重叠的一行
+      const d = { ...c, id: clNewId() };
+      d.row = clFitRow([...clList(o), d], d, c.row + 1);
+      return clSave(o, [...clList(o), d], T("片段：复制"), d.id);
+    }
+    if (act === "rev") return clSave(o, clReplace(o, clFitLen(o, { ...c, rev: !c.rev, src: clLast(c), ph: 0 })), T("片段：倒放"), c.id);
+    if (act === "speed") {                                           // 同「时间」面板的速度：开始帧不变，长度跟着变
+      const sp = +a.dataset.v;
+      if (sp === c.speed) return;
+      return clSave(o, clReplace(o, clFitLen(o, { ...c, speed: sp, ph: 0, len: Math.max(1, Math.round(c.len * c.speed / sp)) })), T("片段：速度"), c.id);
+    }
+  };
+});
+
 // 点时间轴 / 「时间」面板以外的地方：Delete 不再删片段（删图层照旧）
 addEventListener("mousedown", (e) => {
-  if (!e.target.closest?.("#objBars .clip, #vsegTrack, #timePanel, #vsegPanel")) S.clipFocus = null;
+  if (!e.target.closest?.("#objBars .clip, #vsegTrack, #timePanel, #vsegPanel, #splitBtn")) S.clipFocus = null;
 }, true);
+
+// ---------- 播放头竖线贯穿图层轨道；点轨道空白处 / 拖 = 换帧 ----------
+// 竖线放在 #objBars 里（renderLayers 重写它的内容后再放回去），「原视频」轨里另有一条 .vseg-ph（renderVseg 画）
+const PLAY_LINE = $("#playLine");
+function placePlayLine() {
+  if (!S.d) { PLAY_LINE.hidden = true; return; }
+  const bars = $("#objBars"), k = fx(S.fi ?? S.i) / 100;
+  if (PLAY_LINE.parentNode !== bars) bars.appendChild(PLAY_LINE);
+  PLAY_LINE.hidden = false;
+  PLAY_LINE.style.left = `calc(var(--tlhead) + (100% - var(--tlhead)) * ${k})`;
+  const v = $("#vsegTrack .vseg-ph");
+  if (v) v.style.left = k * 100 + "%";
+  renderTicks();
+  const i = S.fi ?? S.i;
+  if (i !== plLastI) { plLastI = i; if (tlZ > 1) followPlayhead(k); }   // 换帧了（播放 / 方向键 / 点）：播放头出了可见范围就滚过去
+}
+let plLastI = null;
+
+// ---------- 缩放（Ctrl+滚轮、时间尺左边的滑杆）/ 横向滚动 / 时间尺上的帧号 ----------
+let tlZ = 1;
+const tlHeadW = () => parseFloat(getComputedStyle($("#timeline")).getPropertyValue("--tlhead")) || 112;
+const tlZMax = () => S.d ? Math.max(1, 24 * (S.d.n - 1) / Math.max($("#tlScroll").clientWidth - tlHeadW(), 1)) : 1;   // 放到最大一帧约 24 像素
+function setTlZoom(z, anchorX) {                                     // anchorX = 缩放时不动的屏幕横坐标（默认播放头）
+  if (!S.d) return;
+  const sc = $("#tlScroll"), zmax = tlZMax(), head = tlHeadW(), sr = sc.getBoundingClientRect(), tr = $("#track").getBoundingClientRect();
+  z = Math.min(Math.max(z, 1), zmax);
+  let p, ax;
+  if (anchorX === undefined) {                                       // 播放头：在可见范围里就让它不动，不在就放到左边 30% 处
+    p = fx(S.fi ?? S.i) / 100;
+    ax = tr.left + p * tr.width;
+    if (ax < sr.left + head || ax > sr.right) ax = sr.left + head + (sr.width - head) * 0.3;
+  } else { ax = anchorX; p = Math.min(Math.max((ax - tr.left) / tr.width, 0), 1); }
+  tlZ = z;
+  $("#tlInner").style.setProperty("--tlz", z);
+  $("#tlZoom").value = zmax > 1 ? Math.round(100 * Math.log(z) / Math.log(zmax)) : 0;
+  sc.scrollLeft = head + p * $("#track").clientWidth - (ax - sr.left);
+  renderTicks();
+}
+$("#tlScroll").addEventListener("wheel", (e) => {                    // Ctrl+滚轮 = 缩放（鼠标下的那一帧不动）；Shift+滚轮 = 横向滚动（浏览器自带）
+  if (!(e.ctrlKey || e.metaKey) || !S.d) return;
+  e.preventDefault();
+  setTlZoom(tlZ * Math.exp(-e.deltaY * 0.002), e.clientX);
+}, { passive: false });
+$("#tlZoom").addEventListener("input", () => setTlZoom(tlZMax() ** (+$("#tlZoom").value / 100)));
+function followPlayhead(k) {
+  const sc = $("#tlScroll"), head = tlHeadW(), x = head + k * $("#track").clientWidth;   // 在 #tlInner 里的横坐标
+  if (x < sc.scrollLeft + head + 8 || x > sc.scrollLeft + sc.clientWidth - 8) sc.scrollLeft = x - head - (sc.clientWidth - head) * 0.3;
+}
+let ticksKey = "";
+function renderTicks() {                                             // 时间尺上的帧号：间隔按现在的宽度挑（字之间至少约 56 像素）
+  const el = $("#tlTicks");
+  if (!S.d) { el.innerHTML = ""; ticksKey = ""; return; }
+  const W = $("#track").clientWidth, n = S.d.n, key = `${W}:${n}`;
+  if (key === ticksKey) return;
+  ticksKey = key;
+  if (tlZ > tlZMax()) return setTlZoom(tlZMax());                    // 换了更短的视频：缩放超过上限就收回来
+  const pxf = W / Math.max(n - 1, 1), steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+  const step = steps.find((s) => s * pxf >= 56) || 10000, minor = steps.find((s) => s * pxf >= 8 && step % s === 0) || step;
+  let h = "";
+  for (let f = 0; f < n; f += minor) h += f % step ? `<i class="mn" style="left:${fx(f)}%"></i>` : `<i style="left:${fx(f)}%"></i><b style="left:${fx(f)}%">${f}</b>`;
+  el.innerHTML = h;
+}
+new ResizeObserver(() => { ticksKey = ""; renderTicks(); }).observe($("#track"));
+
+function scrubFrom(e) {                                              // 按住拖动 = 换帧（同上面的时间尺）
+  S.i = frameAtX(e.clientX); draw();
+  const move = (ev) => { S.i = frameAtX(ev.clientX); draw(); };
+  const up = () => { removeEventListener("mousemove", move); removeEventListener("mouseup", up); };
+  addEventListener("mousemove", move); addEventListener("mouseup", up);
+}
+$("#objBars").addEventListener("mousedown", (e) => {
+  if (!S.d || e.button !== 0 || e.target.closest(".clip, .seg, .bh, .mk, .ch, .rtcut, .thead")) return;
+  scrubFrom(e);
+});
+$("#splitBtn").onclick = () => clipKey({ key: "b", shiftKey: false, preventDefault() {} }, true);   // 和 Ctrl+B 一样
 
 // ---------- 操作 ----------
 function clSplit(o, t = S.fi ?? S.i) {                               // 在第 t 帧把（选中的 / 播放头上最上面的）片段切成两段
@@ -143,6 +302,13 @@ function clFreeze(o, t = S.fi ?? S.i) {                              // 在第 t
   const rest = { ...clCutStart(c, t - c.at), id: clNewId() };
   list.push({ ...rest, at: rest.at + L });
   clSave(o, list, T("片段：定格"), hold.id);
+}
+function clMergeNext(o, c) {                                         // 右边紧接着的那一段（同一行）和这段能不能合回一段：合并后每一帧都和原来一样才行
+  const n = clList(o).find((x) => x.id !== c.id && x.row === c.row && x.at === c.at + c.len);
+  if (!n || n.speed !== c.speed || !!n.rev !== !!c.rev || JSON.stringify(c.tf || null) !== JSON.stringify(n.tf || null)) return null;
+  const m = { ...c, len: c.len + n.len };
+  for (let t = n.at; t < n.at + n.len; t++) if (clipFrame(m, t) !== clipFrame(n, t)) return null;
+  return clValid(o, m) ? { m, n } : null;
 }
 function clDelete(o) {
   const c = clSel(o);

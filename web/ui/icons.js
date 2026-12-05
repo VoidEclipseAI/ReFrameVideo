@@ -59,6 +59,7 @@
     "zoom-in": '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.2-4.2M11 8.2v5.6M8.2 11h5.6"/>',
     "zoom-out": '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.2-4.2M8.2 11h5.6"/>',
     split: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M12 2.5v19" stroke-dasharray="2.5 2.5"/>',
+    "clip-split": '<path d="M12 2.5v19"/><path d="M9.5 4.5L12 2.5l2.5 2"/><rect x="2.5" y="8" width="7" height="9" rx="1.5"/><rect x="14.5" y="8" width="7" height="9" rx="1.5"/>',
     columns: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.5 4.5v15M14.5 4.5v15"/>',
     play: '<path d="M8 5.2l11 6.8-11 6.8z" fill="currentColor" stroke="none"/>',
     pause: '<rect x="7" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.4" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/>',

@@ -227,15 +227,17 @@ function drawTimeline() {
   $("#range").style.left = fx(S.start) + "%";
   $("#range").style.width = Math.max(fx(S.end) - fx(S.start), 0.5) + "%";
   $("#playhead").style.left = fx(S.fi ?? S.i) + "%";
+  if (typeof placePlayLine === "function") placePlayLine();      // 播放头竖线贯穿图层轨道（07j-cliptrack.js）
   if (typeof vsegMarkCur === "function") vsegMarkCur();
   if (typeof renderTlPanel === "function") renderTlPanel();        // 「时间」组的时间轴面板（07i-vseg.js）
   if (typeof renderClipProps === "function") { const os = selected(); renderClipProps(os.length === 1 ? os[0] : null); }   // 分割 / 定格按钮跟着播放头（07j-cliptrack.js）
   $("#rangeText").textContent = T`帧范围 ${S.start}–${S.end} · ${((S.end - S.start + 1) / S.d.fps).toFixed(2)} s`;
 }
-function trackFrame(e) {
+function frameAtX(x) {                                              // 屏幕横坐标 → 帧号：所有轨道都和上面的时间尺 #track 对齐（缩放、滚动都算进去）
   const r = $("#track").getBoundingClientRect();
-  return Math.round(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * (S.d.n - 1));
+  return Math.round(Math.min(Math.max((x - r.left) / r.width, 0), 1) * (S.d.n - 1));
 }
+const trackFrame = (e) => frameAtX(e.clientX);
 $("#track").addEventListener("mousedown", (e) => {
   if (!S.d) return;
   const h = e.target.dataset.h;
