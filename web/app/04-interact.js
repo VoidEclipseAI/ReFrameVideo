@@ -100,7 +100,7 @@ function startDrag(kind, os, m0, e) {
   const o = os[0], b = frameBox(o, S.i);
   if (o.parent_id && kind !== "move") m0 = invert(obj(o.parent_id), m0);
   S.drag = { kind, os, m0, before: os.map((x) => snap(x._base || x)), tf0: os.map((x) => ({ ...x.tf })), box: b };   // 片段分身：撤销记它的图层（clips）
-  for (const x of os) if (x._clip && x.tf === x._base.tf) x.tf = { ...x.tf };   // 片段还没有自己的位置：拖的是一份拷贝，不改图层的
+  for (const x of os) if (x._clip && x.tf === x._base.tf) x.tf = { ...x.tf };   // 跟随图层的片段：拖的是一份拷贝，松手再写回图层
   if (kind === "rot") {
     S.drag.pivot = apply(o, at(b, 0.5, 0.5));
     if (o.parent_id) S.drag.pivot = invert(obj(o.parent_id), S.drag.pivot);
@@ -194,9 +194,10 @@ addEventListener("pointerup", () => {
   const D = S.drag;
   if (!D) return;
   S.drag = null;
-  for (const x of D.os) if (x._clip) {                             // 片段分身：变换写回这个片段（图层的 clips）
+  for (const x of D.os) if (x._clip) {                             // 片段分身：单独设置的写回这个片段，跟随图层的写回图层（跟随的片段一起变）
     const o = x._base, tf = { x: x.tf.x, y: x.tf.y, sx: x.tf.sx, sy: x.tf.sy, rot: x.tf.rot };
-    o.clips = (o.clips || []).map((c) => (c.id === x._clip.id ? { ...c, tf } : c));
+    if (clipOwn(x._clip)) o.clips = (o.clips || []).map((c) => (c.id === x._clip.id ? { ...c, tf } : c));
+    else o.tf = { ...o.tf, ...tf };
   }
   const after = D.os.map((x) => snap(x._base || x));
   if (JSON.stringify(after) === JSON.stringify(D.before)) return draw();
@@ -230,6 +231,10 @@ function drawTimeline() {
   if (typeof placePlayLine === "function") placePlayLine();      // 播放头竖线贯穿图层轨道（07j-cliptrack.js）
   if (typeof vsegMarkCur === "function") vsegMarkCur();
   if (typeof renderTlPanel === "function") renderTlPanel();        // 「时间」组的时间轴面板（07i-vseg.js）
+  if (typeof rdView === "function") {                               // 换帧后「主体重绘范围」改的片段换了（单独设置的 / 跟随的）：面板和图层列表重画
+    const k = selected().map((o) => (rdView(o) || {}).id || "").join();
+    if (k !== S.rdKey) { S.rdKey = k; renderLayers(); }
+  }
   if (typeof renderClipProps === "function") { const os = selected(); renderClipProps(os.length === 1 ? os[0] : null); }   // 分割 / 定格按钮跟着播放头（07j-cliptrack.js）
   $("#rangeText").textContent = T`帧范围 ${S.start}–${S.end} · ${((S.end - S.start + 1) / S.d.fps).toFixed(2)} s`;
 }

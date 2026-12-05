@@ -188,7 +188,7 @@ function alphaBox(img) {                                             // 抠图�
   return b;
 }
 function keepCut(el, src, o) {
-  const ims = keepOn(o).map((m) => keepImg(m.id)).filter((im) => im.complete && im.naturalWidth);
+  const ims = keepOn(o).map((m) => keepImg(m.file || m.id)).filter((im) => im.complete && im.naturalWidth);
   const b = ims.length && alphaBox(src);
   if (!b) return;
   const [rc, bc] = keepTmp, W = el.width, H = el.height;
@@ -272,7 +272,7 @@ function drawLayers() {
     const fg = ghostFrames(o)[S.fi], fr = fg;
     el.hidden = !fr;
     const shrink = Math.max(0, -(+o.ring_redraw || 0));          // 主体轮廓重绘为负数：身上贴边那一圈留空（棋盘格），和生成一样
-    const keepKey = keepOn(o).map((m) => m.id + (keepImg(m.id).complete ? "+" : "-")).join();   // 主体局部保留：这一帧生效的那些
+    const keepKey = keepOn(o).map((m) => m.id + (keepImg(m.file || m.id).complete ? "+" : "-")).join();   // 主体局部保留：这一帧生效的那些
     const paintKey = [fr, !!(S.growLine && S.sel.has(o.id)), shrink, keepKey];
     if (ready(fr) && fr && (!el._paintKey || paintKey.some((v, i) => v !== el._paintKey[i]))) {
       if (el.width !== fr.naturalWidth || el.height !== fr.naturalHeight) { el.width = fr.naturalWidth; el.height = fr.naturalHeight; }

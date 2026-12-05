@@ -1148,7 +1148,17 @@ body #sidebar #layerList input.fr { min-height: 0; height: 20px; padding: 0 2px;
 #vsegTrack .vseg-seg.on { opacity: 1; outline: 1px solid #fff; outline-offset: 1px; }
 #vsegTrack .vseg-cut { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -2px; background: #fff; border: 1px solid #333; cursor: ew-resize; z-index: 3; }
 .vseg-row input { width: 56px; }
-#tlPanel .grid > span:empty { display: block; }
+/* 「时间」组（2026-12-06 第三期）：片段面板里折叠的「这个图层」；最下面「播放与选区」收成一行 */
+#rtLayer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+#rtLayer summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text); }
+#rtLayer summary::-webkit-details-marker { display: none; }
+#rtLayer summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--sub); border-bottom: 1.5px solid var(--sub);
+  transform: rotate(-45deg); transition: transform .15s; margin: 0 2px 0 1px; }
+#rtLayer[open] summary::before { transform: rotate(45deg); }
+#tlPanel .tl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+#tlPanel .tl-row label { display: flex; align-items: center; gap: 4px; }
+#tlPanel .tl-row input { width: 52px; }
+#tlPanel .tl-row .ghostbtn { margin-left: auto; }
 .mr-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
 .mr-list:empty { display: none; }
 .mr-row { display: grid; grid-template-columns: 10px 1fr auto; gap: 6px; align-items: center; font-size: 12px; }

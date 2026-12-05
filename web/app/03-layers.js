@@ -36,7 +36,7 @@ function renderLayers() {
       ${!o.shape && !o.parent_id ? T`<button type="button" class="ic part-add" data-parent="${o.id}" title="添加主体扩绘区 / 主体抠图拆分" aria-label="添加">${IC("plus")}</button>` : ""}
       <span class="ic more" role="button" title="更多操作">${IC("more")}</span>
     </div>
-    ${o.shape ? "" : extsOf(o).map((m) => extRow(o, m)).join("") + (o.keep_masks || []).map((m) => keepRow(o, m)).join("")}`).join("") : T('<div class="empty-note">还没有图层：在上面「识别」里输入主体名称</div>')) +
+    ${o.shape ? "" : extsOf(o).map((m) => extRow(o, m)).join("") + (rdObj(o).keep_masks || []).map((m) => keepRow(o, m)).join("")}`).join("") : T('<div class="empty-note">还没有图层：在上面「识别」里输入主体名称</div>')) +
     (!S.d ? "" : T`<div class="layer bg ${S.bgVisible ? "" : "hidden"}"><span class="ic eye bgeye ${S.bgVisible ? "" : "off"}" role="button" title="显示 / 隐藏背景">${IC(S.bgVisible ? "eye" : "eye-off")}</span><span class="ic lock bglock" title="背景固定不动">${IC("lock")}</span>
       <span class="thumb"><img src="${S.d ? `/api/p/${S.pid}/bgthumb/${S.d.current}.png?n=${objs().length}&r=${rev()}` : ""}" alt=""></span>
       <div class="meta"><div class="nm" title="原视频里所有图层以外的部分">背景</div><div class="rg">原视频</div></div></div>`);
@@ -49,7 +49,7 @@ function renderLayers() {
     (o.shape ? "" : extsOf(o).map((m) => { const s = m.start ?? 0, e = m.end ?? S.d.n - 1;      // 跟随蒙版的色条：两头可拖改帧范围
       return trow(tlHead(o, m.name || ""), T`<div class="bar shapebar extbar ${extSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-ext="${m.id}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
         T('<i class="bh" data-e="start" title="拖动：跟随蒙版从第几帧开始"></i><i class="bh" data-e="end" title="拖动：跟随蒙版到第几帧结束"></i></div></div>')); }).join("") +
-      (o.keep_masks || []).map((m) => { const s = m.start ?? 0, e = m.end ?? S.d.n - 1;      // 主体局部保留的色条
+      (rdObj(o).keep_masks || []).map((m) => { const s = m.start ?? 0, e = m.end ?? S.d.n - 1;      // 主体局部保留的色条（单独设置的片段：它自己的）
         return trow(tlHead(o, m.name || ""), T`<div class="bar shapebar extbar ${keepSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-keep="${esc(m.id)}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
           T('<i class="bh" data-e="start" title="拖动：主体局部保留从第几帧开始"></i><i class="bh" data-e="end" title="拖动：主体局部保留到第几帧结束"></i></div></div>')); }).join("")); }
   ).join("") + (S.d ? tlBgRow() : "");                               // 最下面：背景（同图层列表最后一行）
@@ -106,7 +106,7 @@ $("#layerList").addEventListener("click", (e) => {
   if (e.detail === 2 && e.target.closest(".nm")) return startRename(row);   // 双击名字 = 改名（见 startRename）
   const o = obj(row.dataset.id);
   if (row.dataset.keep) {                                          // 主体局部保留行：选中主体；不在帧范围里就跳过去
-    const kid = row.dataset.keep, m = (o.keep_masks || []).find((v) => v.id === kid);
+    const kid = row.dataset.keep, m = (rdObj(o).keep_masks || []).find((v) => v.id === kid);
     if (eye) return keepEdit(o, kid, (v) => { if (v.off) delete v.off; else v.off = true; return v; }, T("启用 / 停用主体局部保留"));
     if (e.target.closest(".keepdel")) return keepEdit(o, kid, () => null, T("删除主体局部保留"));
     (S.keepSel ||= {})[o.id] = kid;
@@ -135,7 +135,7 @@ $("#layerList").addEventListener("click", (e) => {
 function startRename(row) {
   const o = obj(row.dataset.id), mid = row.dataset.ext, kid = row.dataset.keep;
   if (!o) return;
-  const cur = kid ? ((o.keep_masks || []).find((v) => v.id === kid) || {}).name || "" : mid ? (extsOf(o).find((v) => v.id === mid) || {}).name || "" : o.name;
+  const cur = kid ? ((rdObj(o).keep_masks || []).find((v) => v.id === kid) || {}).name || "" : mid ? (extsOf(o).find((v) => v.id === mid) || {}).name || "" : o.name;
   const live = $(`#layerList .layer[data-id="${o.id}"]` + (kid ? `[data-keep="${kid}"]` : mid ? `[data-ext="${mid}"]` : ":not([data-ext]):not([data-keep])") + " .nm");
   if (!live || live.querySelector("input")) return;
   live.innerHTML = `<input value="${esc(cur)}">`;
@@ -282,10 +282,11 @@ async function imgLayerEdit(os, fn) {
   draw();
   setLog(T("只改了这张图（本图），视频不变；画面上的补图范围已更新"));
 }
-function editLayers(os, fn, label, before) { return imgEditing() ? imgLayerEdit(os, fn) : commit(os, fn, label, before); }
+function editLayers(os, fn, label, before) { return imgEditing() ? imgLayerEdit(os, fn) : commit(os, (o) => withClipFields(o, fn), label, before); }   // 单独设置的片段：主体重绘范围写进它自己的（07h-retime.js）
 // 改一个主体扩绘区（patch = null 删掉）。还没存的那一个（S.extPending）：改完还是空的只改界面上的那份，
 // 拉开了（四边有一边 > 0）才存进图层（图片编辑页存成这张图的单图覆盖）。
 function editExt(o, mid, patch, label) {
+  o = o._base || o;                                                // 画面上拖的是片段分身：改它的图层（单独设置的写进片段，editLayers 里分）
   const P = S.extPending && S.extPending.oid === o.id && S.extPending.m.id === mid ? S.extPending : null;
   if (P) {
     if (patch === null) { S.extPending = null; return afterChange(); }
@@ -294,7 +295,7 @@ function editExt(o, mid, patch, label) {
     S.extPending = null;
     return editLayers([o], (x) => { x.ext_masks = [...extList(x).map((v) => ({ ...v })), m]; x.box_ext = null; }, label);
   }
-  const cur = extList(o).find((v) => v.id === mid);
+  const cur = extList(rdObj(o)).find((v) => v.id === mid);
   if (patch && cur && EXT_SIDES.some((k) => k in patch) && extEmpty({ ...cur, ...patch })) {   // 四边都改回 0：这个扩绘区没用了，直接删掉
     patch = null; label = T("删除主体扩绘区");
     const nm = cur.name || T("主体扩绘区");
@@ -355,7 +356,8 @@ function renderProps() {
   });
   if (typeof tfClip !== "undefined") $("#tfPaste").disabled = !tfClip || !os.length;
   $("#opacity").value = Math.round((o ? o.opacity : 1) * 100);
-  const eo = o && effObj(o);
+  const eo = o && (imgEditing() ? effObj(o) : rdObj(o));           // 图片标签 = 这张图的值；单独设置的片段 = 它自己的
+  $("#rdWho").textContent = rdWho(o);
   { const o = eo;                                                  // 蒙版字段：图片标签里是这张图的值
   $("#edgeSel").value = o ? o.edge || "sam" : "sam";
   $("#growRange").value = o ? o.grow ?? 0 : 0;
@@ -401,7 +403,7 @@ let statsTimer = 0, statsSig = "";
 function loadMaskStats(o) {
   const el = $("#maskStats");
   if (!o || o.shape || imgEditing()) { el.textContent = ""; statsSig = ""; return; }
-  const sig = JSON.stringify([S.pid, o.id, rev(), o.tf, o.visible, [...MASK_FIELDS, ...MATTE_FIELDS].map((k) => o[k] ?? null), o.ext_masks || o.box_ext || null, o.keep_masks || null]);
+  const ro = rdObj(o), sig = JSON.stringify([S.pid, o.id, rev(), o.tf, o.visible, [...MASK_FIELDS, ...MATTE_FIELDS].map((k) => ro[k] ?? null), ro.ext_masks || ro.box_ext || null, ro.keep_masks || null]);
   if (sig === statsSig) return;
   statsSig = sig;
   clearTimeout(statsTimer);
@@ -550,7 +552,7 @@ function bindSlider(id, valId, field, label, unit = " px", fmt = (v) => v + unit
     if (imgEditing() && !videoOnly) { $(valId).textContent = fmt(v); clearTimeout(timer); timer = setTimeout(() => imgLayerEdit(os, (o) => { o[field] = v; }), 250); return; }
     if (!before) before = os.map(snap);
     $(valId).textContent = fmt(v);
-    os.forEach((o) => { o[field] = v; });
+    os.forEach((o) => withClipFields(o, (x) => { x[field] = v; }));   // 单独设置的片段：主体重绘范围写进它自己的
     clearTimeout(timer);
     persist(os.map(snap));
     drawSoon();
@@ -559,7 +561,7 @@ function bindSlider(id, valId, field, label, unit = " px", fmt = (v) => v + unit
     const os = selected();
     if (imgEditing() && !videoOnly) return;
     clearTimeout(timer);
-    if (os.length && before) commit(os, (o) => { o[field] = +el.value; }, label, before);
+    if (os.length && before) commit(os, (o) => withClipFields(o, (x) => { x[field] = +el.value; }), label, before);
     before = null;
   };
 }
@@ -1001,7 +1003,7 @@ $("#objBars").addEventListener("click", (e) => {
   const o = obj(bar.dataset.oid);
   if (!o) return;
   const kid = bar.dataset.keep, mid = bar.dataset.ext;
-  const m = kid ? (o.keep_masks || []).find((v) => v.id === kid) : mid ? extsOf(o).find((v) => v.id === mid) : null;
+  const m = kid ? (rdObj(o).keep_masks || []).find((v) => v.id === kid) : mid ? extsOf(o).find((v) => v.id === mid) : null;
   if (kid) (S.keepSel ||= {})[o.id] = kid; else if (S.keepSel) delete S.keepSel[o.id];
   if (mid) (S.extSel ||= {})[o.id] = mid;
   const s = m ? m.start ?? 0 : o.start, en = m ? m.end ?? S.d.n - 1 : o.end;
@@ -1035,7 +1037,7 @@ $("#objBars").addEventListener("mousedown", (e) => {
   e.preventDefault(); e.stopPropagation();
   const o = obj(bar.dataset.oid), seg = bar.querySelector(".seg"), r = bar.getBoundingClientRect(), mid = bar.dataset.ext;
   const kid = bar.dataset.keep;
-  const m = kid ? (o.keep_masks || []).find((v) => v.id === kid) : mid && extsOf(o).find((v) => v.id === mid);   // 主体局部保留 / 跟随蒙版的色条
+  const m = kid ? (rdObj(o).keep_masks || []).find((v) => v.id === kid) : mid && extsOf(o).find((v) => v.id === mid);   // 主体局部保留 / 跟随蒙版的色条
   let s = m ? m.start ?? 0 : o.start, en = m ? m.end ?? S.d.n - 1 : o.end;
   const frame = (ev) => Math.round(Math.min(Math.max((ev.clientX - r.left) / r.width, 0), 1) * (S.d.n - 1));
   const move = (ev) => {
@@ -1138,7 +1140,7 @@ $("#layerList").addEventListener("click", (e) => {
 function renderSubExtras(o) {
   const subj = !!o && !o.shape, n = S.d ? S.d.n : 1;
   renderExtList(o);
-  const kl = subj ? o.keep_masks || [] : [];
+  const kl = subj ? rdObj(o).keep_masks || [] : [];
   $("#keepNew").disabled = !subj;
   $("#keepList").innerHTML = kl.map((m) => `<div class="sl-item${m.off ? " off" : ""}" data-kid="${esc(m.id)}">` +   // 两行：启用 · 名字 · × / 帧 起–止
     `<div class="sl-row">` + T`<input type="checkbox" class="k-on" ${m.off ? "" : "checked"} title="启用（关掉 = 当它不存在）">` +
@@ -1152,7 +1154,7 @@ function renderSubExtras(o) {
     : kids.map((k) => `<button type="button" class="ghostbtn sl-chip" data-sel="${esc(k.id)}" title="${esc(T("选中这个部位"))}">${esc(k.name)}</button>`).join("");
 }
 function keepEdit(o, kid, fn, label) {                             // 改 / 删一个主体局部保留（fn 返回 null = 删）
-  commit([o], (x) => { x.keep_masks = (x.keep_masks || []).map((m) => (m.id === kid ? fn({ ...m }) : { ...m })).filter(Boolean); }, label);
+  commit([o], (o0) => withClipFields(o0, (x) => { x.keep_masks = (x.keep_masks || []).map((m) => (m.id === kid ? fn({ ...m }) : { ...m })).filter(Boolean); }), label);
 }
 function editKeep(kid, fn, label) { const o = selected()[0]; if (o) keepEdit(o, kid, fn, label); }
 $("#keepNew").onclick = (e) => { e.stopPropagation(); const o = selected()[0]; if (o && !o.shape) openShapeMenu(e.currentTarget, ["keep"]); };

@@ -72,7 +72,7 @@ def ext_masks(o):
 
 def keep_masks(o):
     """主体局部保留（2026-11-11 用户定，图层字段 keep_masks）：只对这个主体起作用的保护范围。
-    o["keep_masks"] = [{id, name, frame, start, end, off}]，形状存在 masks/keep_<id>.png：画的时候按这个主体在第 frame 帧
+    o["keep_masks"] = [{id, name, frame, start, end, off, file?}]，形状存在 masks/keep_<file 或 id>.png（片段复制 / 分割出来的条目换了 id、形状共用 = file）：画的时候按这个主体在第 frame 帧
     原片里的外接框裁下来的（原片坐标，画在移动后的位置上的会先按图层变换倒回去）。每一帧按这一帧主体的外接框缩放摆上去
     （跟着主体走）。帧范围里：主体在范围里的像素照常贴，范围外的像素不贴、算空区（涂灰、完全重绘）。返回启用的那些。"""
     return [m for m in (o.get("keep_masks") or []) if not m.get("off")]
@@ -296,7 +296,7 @@ class _Layout:
         self.shrink = {o["id"]: -float(o["ring_redraw"]) for o in self.shown if float(o.get("ring_redraw") or 0) <= -1}
         self.keep = {}
         for o in self.shown:
-            lst = [(c, m.get("start"), m.get("end")) for m in keep_masks(o) for c in [load_keep(project, m["id"])] if c is not None]
+            lst = [(c, m.get("start"), m.get("end")) for m in keep_masks(o) for c in [load_keep(project, m.get("file") or m["id"])] if c is not None]
             if lst:
                 self.keep[o["id"]] = lst
         self.trim = set(self.shrink) | set(self.keep)

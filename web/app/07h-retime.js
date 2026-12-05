@@ -11,6 +11,15 @@ function clipFrame(c, t) {                                           // 片段 c
   const u = Math.floor((c.ph || 0) + k * c.speed + 1e-6);
   return c.rev ? c.src - u : c.src + u;
 }
+// 片段自己的主体重绘范围（字段 m，2026-12-05 用户定「跟片段走」；同服务端 clips.CLIP_FIELDS / inst_fields）：
+// 没写的用图层的；主体扩绘区 / 局部保留的帧范围按片段开头算（没有 = 不限）。
+const CLIP_FIELDS = ["ring_redraw", "box_redraw", "edge_fill", "ext_masks", "keep_masks"], CLIP_RANGED = ["ext_masks", "keep_masks"];
+function clipInstFields(c) {                                         // 分身要盖在图层字段上的那些（帧范围换成视频帧号）
+  const out = {};
+  for (const [k, v] of Object.entries(c.m || {}))
+    out[k] = CLIP_RANGED.includes(k) ? v.map((x) => ({ ...x, start: x.start == null ? null : c.at + x.start, end: x.end == null ? null : c.at + x.end })) : v;
+  return out;
+}
 function clipsRunout(cl, s, e, n) {                                  // 放完后接着画：[片段 id, 它最后一帧是原视频第几帧, 从第几帧起]；不接着画 = null
   if (!cl || !cl.length) return null;
   let last = cl[0];
@@ -79,7 +88,8 @@ function clipView(o, c) {
   let v = clipViewCache.get(id);
   if (!v) { v = {}; clipViewCache.set(id, v); if (clipViewCache.size > 400) clipViewCache.delete(clipViewCache.keys().next().value); }
   const tf = S.drag && S.drag.os.includes(v) ? v.tf : c.tf ? { ...o.tf, ...c.tf } : o.tf;
-  Object.assign(v, o, { id, _base: o, _clip: c, _inst_of: o.id, dup: true, parts: [], tf });
+  for (const k of CLIP_FIELDS) delete v[k];                          // 上次的片段设置先清掉（这次 m 里可能没有）
+  Object.assign(v, o, { id, _base: o, _clip: c, _inst_of: o.id, dup: true, parts: [], tf }, clipInstFields(c));
   delete v.clips;
   return v;
 }
@@ -99,13 +109,47 @@ function viewOf(id) {                                                // id（可
   const [b, cid] = String(id).split("@"), o = obj(b), c = o && o.clips && o.clips.find((x) => x.id === cid);
   return c ? clipView(o, c) : null;
 }
-function withClipTf(o, fn) {                                         // 改变换（fn 改 o.tf）：分了片段的图层改的是画面上那个片段自己的位置（clip.tf）
+const clipOwn = (c) => !!(c && (c.tf || c.m));                      // 片段「单独设置」（有自己的位置 / 重绘设置）；没有 = 跟随图层
+function withClipTf(o, fn) {                                         // 改变换（fn 改 o.tf）：画面上那个片段单独设置了 = 改它自己的（clip.tf），跟随图层 = 改图层的
   const v = clipViews(o) && activeView(o);
-  if (!v) return fn(o);
+  if (!v || !clipOwn(v._clip)) return fn(o);
   const tmp = { ...v, tf: { ...v.tf } };
   fn(tmp);
   const t = tmp.tf;
   o.clips = o.clips.map((c) => (c.id === v._clip.id ? { ...c, tf: { x: t.x, y: t.y, sx: t.sx, sy: t.sy, rot: t.rot } } : c));
+}
+// 主体重绘范围（CLIP_FIELDS）现在改的是谁（第二期，2026-12-06）：画面上那个片段（选中的 / 播放头上最上面的）单独设置了 = 它自己的那份，
+// 否则 = 图层的（跟随的片段一起变）。图片编辑页不管片段（首帧 / 尾帧有自己的单图覆盖）。
+function rdView(o) {
+  if (!o || o._clip || !o.clips || (typeof imgEditing === "function" && imgEditing())) return null;
+  const v = clipViews(o) && activeView(o);
+  return v && clipOwn(v._clip) ? v : null;
+}
+function rdObj(o) {                                                  // 读：图层 + 那个片段自己的那份（帧范围换成视频帧号）；id 照旧是图层的
+  const v = rdView(o);
+  return v ? { ...o, ...clipInstFields(v._clip) } : o;
+}
+function withClipFields(o, fn) {                                     // 写：fn 改一份图层的拷贝；CLIP_FIELDS 改了的写进片段的 m（帧范围换回按片段开头算），别的照旧写图层
+  const v = rdView(o);
+  if (!v) return fn(o);
+  const c = v._clip, tmp = JSON.parse(JSON.stringify({ ...o, ...clipInstFields(c), clips: undefined }));
+  const was = JSON.parse(JSON.stringify(tmp));
+  fn(tmp);
+  const m = { ...(c.m || {}) };
+  for (const k of Object.keys({ ...was, ...tmp })) {
+    if (k === "clips" || JSON.stringify(tmp[k]) === JSON.stringify(was[k])) continue;
+    if (!CLIP_FIELDS.includes(k)) { o[k] = tmp[k]; continue; }
+    m[k] = CLIP_RANGED.includes(k) && Array.isArray(tmp[k])
+      ? tmp[k].map((x) => ({ ...x, start: x.start == null ? null : x.start - c.at, end: x.end == null ? null : x.end - c.at })) : tmp[k];
+  }
+  o.clips = o.clips.map((x) => (x.id === c.id ? { ...x, m } : x));
+}
+function rdWho(o) {                                                  // 蒙版面板「主体重绘范围」标题旁：现在改的是谁（没分片段 = 空）
+  if (!o || !o.clips || o._clip || (typeof imgEditing === "function" && imgEditing())) return "";
+  const v = rdView(o), en = uiLanguage === "en";
+  if (!v) return en ? "Whole layer (all following clips)" : "整个图层（所有跟随的片段）";
+  const c = v._clip, k = o.clips.findIndex((x) => x.id === c.id) + 1;
+  return en ? `Clip ${k} / ${o.clips.length} only · frames ${c.at}–${c.at + c.len - 1}` : `只这个片段 ${k} / ${o.clips.length} · 第 ${c.at}–${c.at + c.len - 1} 帧`;
 }
 const activeTf = (o) => { const v = o && clipViews(o) && activeView(o); return v ? v.tf : o && o.tf; };
 const baseId = (id) => (id ? String(id).split("@")[0] : id);
@@ -153,7 +197,12 @@ function renderTimePanel() {
   if (typeof renderClipProps === "function") renderClipProps(ok ? o : null);   // 选中片段的属性（07j-cliptrack.js）
 }
 $("#rtPad").onchange = () => rtEdit({ clip_pad: Math.max(0, Math.min(2000, Math.round(+$("#rtPad").value || 0))) }, T("片段：放完后重绘框外扩"));
-$("#rtReset").onclick = () => rtEdit({ clips: null }, T("片段：照原时间"));
+$("#rtReset").onclick = () => {                                      // 去掉所有片段：画面上选中的片段（没有 = 第一个）的位置 / 重绘设置写回图层
+  const o = selected()[0];
+  if (!o || !o.clips) return;
+  const v = activeView(o), c = (v && v._clip) || o.clips[0];
+  if (c) clToLayer(o, c, T("片段：照原时间")); else rtEdit({ clips: null }, T("片段：照原时间"));
+};
 
 // ---------- 复制图层（右键菜单 / Ctrl+D） ----------
 async function duplicateLayer(o) {

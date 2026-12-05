@@ -226,7 +226,7 @@ def start_job(fn, name=None, pid=None):
 
 # ---------- 项目 ----------
 
-API_VERSION = 272       # 前端会检查：服务端比页面旧时提示重启
+API_VERSION = 274       # 前端会检查：服务端比页面旧时提示重启
 
 
 @app.get("/api/info")
@@ -2255,6 +2255,11 @@ async def add_keep_shape(pid: str, oid: str, request: Request):
     # 画面上的位置 → 原片坐标（图层变换倒回去；从属图层含父图层的变换）
     src = cv2.warpAffine((m > 127).astype(np.uint8), p.layer_matrix(o), (W, H),
                          flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP) > 0
+    tm = p.time_map(o)                                    # 分了片段（oid 可以是片段分身 <图层>@<片段>）：这一帧放的是原视频第几帧
+    if tm is not None:
+        if tm[i] < 0:
+            raise HTTPException(400, "这一帧没有这个主体：换到主体出现的帧再画")
+        i = int(tm[i])
     body = p.masks(oid)[i]
     ys, xs = np.nonzero(body)
     if not len(xs):
@@ -2339,9 +2344,10 @@ def duplicate_obj(pid: str, oid: str):
     no.update(id=uuid.uuid4().hex[:8], name=f"{o['name']} 副本", dup=True, visible=True, locked=False, color=p.next_color())
     for part in no.get("parts", []):
         part.update(id=uuid.uuid4().hex[:8], parent_id=no["id"])
-    for km in no.get("keep_masks") or []:
-        src = p.root / "masks" / f"keep_{km['id']}.png"
+    for km in [km for lst in [no.get("keep_masks") or []] + [(c.get("m") or {}).get("keep_masks") or [] for c in no.get("clips") or []] for km in lst]:
+        src = p.root / "masks" / f"keep_{km.get('file') or km['id']}.png"   # 片段自己的主体局部保留也另存一份
         km["id"] = uuid.uuid4().hex[:10]
+        km.pop("file", None)
         if src.exists():
             shutil.copy2(src, p.root / "masks" / f"keep_{km['id']}.png")
     z = o.get("z") or 0
@@ -2444,16 +2450,9 @@ def _clean_clips(p, o, item):
 def _set_fields(p, o, item):
     """把 item 里的图层字段写进 o。运动蒙版改了 track：按它重新生成遮罩（不合格抛 400）；别的图层不收 track / desc。
     clips / clip_pad：校验后写进去，等于照原时间时删掉 clips 这个字段。"""
+    clipped = None
     if "clips" in item or "clip_pad" in item:
-        cl, pad = _clean_clips(p, o, item)
-        if cl is None:
-            o.pop("clips", None)
-        else:
-            o["clips"] = cl
-        if pad:
-            o["clip_pad"] = pad
-        else:
-            o.pop("clip_pad", None)
+        clipped = _clean_clips(p, o, item)                # 先检查（不合格整个 400），图层字段写完再写片段
     for k in LAYER_FIELDS:
         if k not in item or k in ("clips", "clip_pad"):
             continue
@@ -2467,6 +2466,24 @@ def _set_fields(p, o, item):
                     raise HTTPException(400, str(e))
             continue
         o[k] = str(item[k] or "")[:300] if k == "desc" else item[k]
+    if clipped is not None:
+        cl, pad = clipped
+        s = int(o.get("start") or 0)
+        e = int(o["end"]) if o.get("end") is not None else p.data["n"] - 1
+        if cl and len(cl) == 1 and CL.is_identity_timing(cl[0], s, e):   # 只剩一个照原时间的片段（合并回去了）：它的位置 / 重绘设置写回图层，去掉片段
+            c = cl[0]
+            if c.get("tf"):
+                o["tf"] = dict(o.get("tf") or {}, **c["tf"])
+            o.update(CL.inst_fields(c))
+            cl = None
+        if cl is None:
+            o.pop("clips", None)
+        else:
+            o["clips"] = cl
+        if pad:
+            o["clip_pad"] = pad
+        else:
+            o.pop("clip_pad", None)
 
 
 @app.patch("/api/p/{pid}/obj/{oid}")

@@ -10,6 +10,11 @@
 - rev：倒放（从 src 往前放）。
 - row：同一个图层里的第几行（0 = 最上面）。片段可以重叠（同一时刻出现两次），重叠时靠上的行盖在上面。
 - tf：这个片段自己的位置 / 缩放 / 旋转（同图层的 tf 格式）；没有 = 用图层的 tf。
+- m：这个片段自己的主体重绘范围：CLIP_FIELDS 里的字段，没写的 = 用图层的。
+  m 里主体扩绘区 / 主体局部保留的帧范围按片段开头算（0 = 片段第一帧；没有 = 不限，分身只在片段里有本体 = 整个片段），片段挪到哪它们跟到哪。
+  「跟随图层 / 单独设置」（2026-12-06 用户定）：片段默认没有 tf / m = 跟随图层（在任何一段里移动 / 放大，跟随的片段一起变）；
+  用户点「单独设置」时前端把图层当时的 tf 和这些字段拷进这个片段，之后只改它自己；「复制片段」出来的默认单独设置。
+  原位置的设置（hole_*）留在图层上：洞只有一个，跟着原视频走。
 第 t 帧（at ≤ t < at + len）这个片段显示原视频第 src ± floor(ph + (t − at) × speed) 帧，要在图层自己的 start..end 里。
 
 图层字段 clip_pad：放完后重绘框往外扩几像素（原视频像素，默认 0）。
@@ -34,6 +39,8 @@ RUNOUT_SUFFIX = "#放完后"                              # 补瑕疵分块里�
 INST = "@"                                             # 片段分身的 id：<图层 id>@<片段 id>
 MAX_CLIPS, MAX_ROWS = 200, 32
 TF_KEYS = ("x", "y", "sx", "sy", "rot")
+CLIP_FIELDS = ("ring_redraw", "box_redraw", "edge_fill", "ext_masks", "keep_masks")   # 主体重绘范围：每个片段可以有自己的一份（字段 m）
+RANGED = ("ext_masks", "keep_masks")                    # m 里带帧范围（按片段开头算）的那几个
 
 
 def new_id():
@@ -67,6 +74,45 @@ def _clean_tf(tf):
                 raise ValueError("片段的变换格式不对")
             out[k] = v
     return out
+
+
+def _clean_m(m):
+    """片段自己的主体重绘范围（字段 m）：只收 CLIP_FIELDS；空 = None。不合格抛 ValueError。"""
+    if m is None:
+        return None
+    if not isinstance(m, dict):
+        raise ValueError("片段的重绘设置格式不对")
+    out = {}
+    for k, v in m.items():
+        if k not in CLIP_FIELDS:
+            continue
+        if k in RANGED:
+            if not isinstance(v, list) or not all(isinstance(x, dict) and str(x.get("id") or "").isalnum() for x in v):
+                raise ValueError("片段的重绘设置格式不对")
+            if k == "keep_masks" and not all(str(x.get("file") or x["id"]).isalnum() for x in v):
+                raise ValueError("片段的重绘设置格式不对")
+        elif v is not None and not isinstance(v, (bool, int, float)):
+            raise ValueError("片段的重绘设置格式不对")
+        out[k] = v
+    return out or None
+
+
+def inst_fields(c):
+    """片段分身要盖在图层字段上的主体重绘范围（m）：帧范围从「按片段开头算」换成视频帧号（没有 = 照旧没有）。
+    前端 07h-retime.js clipInstFields 同一套。"""
+    a = c["at"]
+    out = {}
+    for k, v in (c.get("m") or {}).items():
+        if k in RANGED:
+            v = [dict(x, start=None if x.get("start") is None else a + x["start"],
+                      end=None if x.get("end") is None else a + x["end"]) for x in v]
+        out[k] = v
+    return out
+
+
+def is_identity_timing(c, s, e):
+    """这个片段的时间是不是照原时间（从图层第一帧开始、原速、不倒放、第一行）。"""
+    return (c["at"], c["src"], c["len"], c["speed"], c.get("ph", 0), bool(c.get("rev")), c["row"]) == (s, s, e - s + 1, 1, 0, False, 0)
 
 
 def clean(clips, n, s, e):
@@ -104,6 +150,9 @@ def clean(clips, n, s, e):
         tf = _clean_tf(c.get("tf"))
         if tf is not None:
             d["tf"] = tf
+        m = _clean_m(c.get("m"))
+        if m is not None:
+            d["m"] = m
         if not (s <= d["src"] <= e and s <= last_frame(d) <= e):
             raise ValueError(f"片段用到的原视频帧要在这个图层出现的第 {s}–{e} 帧里")
         out.append(d)
@@ -112,7 +161,7 @@ def clean(clips, n, s, e):
     out.sort(key=lambda c: (c["row"], c["at"]))
     if len(out) == 1:
         c = out[0]
-        if (c["at"], c["src"], c["len"], c["speed"], c["ph"], c["rev"], c["row"]) == (s, s, e - s + 1, 1, 0, False, 0) and "tf" not in c:
+        if is_identity_timing(c, s, e) and "tf" not in c and "m" not in c:
             return None
     return out
 

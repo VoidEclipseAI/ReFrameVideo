@@ -612,7 +612,7 @@ function sysDefault(it) { return isStill(it) ? SYS_DEF[genModeOf(it)] || STILL_D
     return;
   }
   try { S.pw = (await api("/api/preview")).w; } catch {}
-  if ((info.api || 0) < 272) {                                       // 页面是新的、服务端还是旧的：提示重启
+  if ((info.api || 0) < 274) {                                       // 页面是新的、服务端还是旧的：提示重启
     const b = document.createElement("div");
     b.textContent = T("服务端版本过旧，请停止后重新启动 server.py（页面已更新，但服务端还在运行旧代码）");
     b.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99;background:#c0392b;color:#fff;padding:8px 14px;font-weight:600";

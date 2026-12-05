@@ -410,13 +410,13 @@ const extEmpty = (m) => !EXT_SIDES.some((k) => m[k] > 0);
 // 选别的图层、换面板组、换页时还是空的就自动取消（pruneExt）。
 // extsOf(o) = 这个图层现在看到的主体扩绘区（图片编辑页是这张图的单图覆盖）+ 还没存的那一个。
 function extsOf(o) {
-  const L = extList(typeof imgEditing === "function" && imgEditing() ? effObj(o) : o), P = S.extPending;
-  return P && P.oid === o.id && !L.some((m) => m.id === P.m.id) ? [...L, P.m] : L;
+  const L = extList(typeof imgEditing === "function" && imgEditing() ? effObj(o) : typeof rdObj === "function" ? rdObj(o) : o), P = S.extPending;   // 单独设置的片段：它自己的（07h-retime.js）
+  return P && P.oid === baseId(o.id) && !L.some((m) => m.id === P.m.id) ? [...L, P.m] : L;
 }
 function curExt(o) {                                              // 正在编辑的那个（画面上的橙色箭头改它）；拖动中 = 拖动的那份
-  if (S.xdrag && S.xdrag.o.id === o.id) return S.xdrag.m;
+  if (S.xdrag && baseId(S.xdrag.o.id) === baseId(o.id)) return S.xdrag.m;   // 画面上的片段分身：按它的图层记
   const L = extsOf(o);
-  return L.find((m) => m.id === (S.extSel || {})[o.id]) || L[0] || null;
+  return L.find((m) => m.id === (S.extSel || {})[baseId(o.id)]) || L[0] || null;
 }
 function newExt(L) {                                              // 新的主体扩绘区：编号接着往下，默认所有帧、填充间隙开
   let k = 1; while (L.some((m) => m.id === "e" + k || m.name === T("主体扩绘区 ") + k || m.name === "向外延伸 " + k || m.name === T("延展区域 ") + k)) k++;

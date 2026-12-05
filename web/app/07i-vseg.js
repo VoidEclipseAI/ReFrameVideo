@@ -136,7 +136,7 @@ $("#vsegTrack").addEventListener("mousedown", (e) => {
   addEventListener("mousemove", move); addEventListener("mouseup", up);
 });
 
-// ---------- 「时间轴」面板（2026-12-04 用户要「时间轴上的操作也做一份到时间分区里」）：当前帧、帧范围、播放、第一帧 / 最后一帧、缓存整段、切出选区 ----------
+// ---------- 「播放与选区」面板（2026-12-04 加，12-06 收成一行放最下面）：当前帧、帧范围、切出选区；播放 / 缓存在底部工具栏 ----------
 // 都是底部时间轴同一个操作（同一份 S.i / S.start / S.end、同一个按钮的处理），换帧时 drawTimeline 调 renderTlPanel 跟着刷新
 function renderTlPanel() {
   const on = !!S.d;
@@ -146,20 +146,11 @@ function renderTlPanel() {
   set("#tlFrame", S.fi ?? S.i); set("#tlStart", S.start); set("#tlEnd", S.end);
   const k = S.end - S.start + 1;
   $("#tlInfo").textContent = uiLanguage === "en" ? `${S.d.n} frames · range ${k} frames, ${(k / S.d.fps).toFixed(2)} s` : `共 ${S.d.n} 帧 · 选区 ${k} 帧 ${(k / S.d.fps).toFixed(2)} 秒`;
-  const pl = $("#tlPlay");
-  if (pl.dataset.on !== String(!!S.playing)) {
-    pl.dataset.on = String(!!S.playing);
-    pl.innerHTML = IC(S.playing ? "pause" : "play") + esc(S.playing ? T("暂停") : T("播放"));
-  }
 }
 const tlNum = (id) => { const v = Math.round(+$(id).value); return Math.max(0, Math.min(S.d.n - 1, Number.isFinite(v) ? v : 0)); };
 $("#tlFrame").onchange = () => { if (!S.d) return; S.i = tlNum("#tlFrame"); draw(); };
 $("#tlStart").onchange = () => { if (!S.d) return; S.start = Math.min(tlNum("#tlStart"), S.end); draw(); renderTlPanel(); };
 $("#tlEnd").onchange = () => { if (!S.d) return; S.end = Math.max(tlNum("#tlEnd"), S.start); draw(); renderTlPanel(); };
-$("#tlPlay").onclick = () => { $("#playBtn").click(); renderTlPanel(); };
-$("#tlFirst").onclick = () => $("#firstFrameBtn").click();
-$("#tlLast").onclick = () => $("#lastFrameBtn").click();
-$("#tlCache").onclick = () => $("#cacheBtn").click();
 $("#tlTrim").onclick = () => $("#trimBtn").click();
 
 // 切点改帧号（和拖时间轴上的竖线一样）：视频分段第 k 段的第一帧
@@ -180,7 +171,7 @@ function maskRangeItems() {
     if (o.shape) out.push({ o, name: o.name, s: o.start ?? 0, e: o.end ?? S.d.n - 1, off: !!o.off, motion: !!o.motion });
     if (o.shape) continue;
     for (const m of extsOf(o)) out.push({ o, ext: m.id, sub: m.name || "", name: `${o.name} · ${m.name || ""}`, s: m.start ?? 0, e: m.end ?? S.d.n - 1, off: !!m.off });
-    for (const m of o.keep_masks || []) out.push({ o, keep: m.id, sub: m.name || "", name: `${o.name} · ${m.name || ""}`, s: m.start ?? 0, e: m.end ?? S.d.n - 1, off: !!m.off });
+    for (const m of rdObj(o).keep_masks || []) out.push({ o, keep: m.id, sub: m.name || "", name: `${o.name} · ${m.name || ""}`, s: m.start ?? 0, e: m.end ?? S.d.n - 1, off: !!m.off });
   }
   return out;
 }

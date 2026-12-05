@@ -658,7 +658,7 @@ class Project:
                         o["tf"] = dict(tf, x=float(tf.get("x", 0) + dx), y=float(tf.get("y", 0) + dy))
                     o["bbox"] = [int(v) for v in nb]
             for km in o.get("keep_masks") or []:
-                f = self.root / "masks" / f"keep_{km['id']}.png"
+                f = self.root / "masks" / f"keep_{km.get('file') or km['id']}.png"
                 if f.exists():
                     shutil.copy2(f, md / f.name)
             keeps = []
@@ -1409,6 +1409,7 @@ class Project:
         else:
             if c.get("tf") is not None:
                 v["tf"] = dict(o.get("tf") or {}, **c["tf"])
+            v.update(CL.inst_fields(c))                     # 片段自己的主体重绘范围（m），没写的用图层的
             v["parts"] = [dict(part, id=f"{part['id']}{CL.INST}{cid}", parent_id=v["id"], _clip=c, _inst_of=part["id"], dup=True)
                           for part in o.get("parts", [])]
         return v

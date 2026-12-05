@@ -218,12 +218,12 @@ async function finishShape() {
   }
   if (R.kind === "keep") {                                         // 主体局部保留：服务端倒回原视频坐标存形状，条目加进图层（能撤销）
     try {
-      const o = obj(R.oid);
-      const r = await api(`/api/p/${S.pid}/obj/${R.oid}/keep?frame=${S.i}`, { method: "POST", body: blob });
+      const o = obj(R.oid), v = o.clips ? activeView(o) : null;     // 分了片段：按画面上那个片段（它的位置、它这一帧放的原视频帧）倒回去
+      const r = await api(`/api/p/${S.pid}/obj/${v ? v.id : R.oid}/keep?frame=${S.i}`, { method: "POST", body: blob });
       endShape();
-      const no = Math.max(0, ...(o.keep_masks || []).map((m) => +((m.name || "").match(/(\d+)$/) || [0, 0])[1])) + 1;
+      const no = Math.max(0, ...(rdObj(o).keep_masks || []).map((m) => +((m.name || "").match(/(\d+)$/) || [0, 0])[1])) + 1;
       const name = `主体局部保留 ${no}`;                              // 存进项目的名字（不翻译）
-      commit([o], (x) => { x.keep_masks = [...(x.keep_masks || []).map((m) => ({ ...m })), { id: r.id, name, frame: r.frame }]; }, T("新建主体局部保留"));
+      commit([o], (o0) => withClipFields(o0, (x) => { x.keep_masks = [...(x.keep_masks || []).map((m) => ({ ...m })), { id: r.id, name, frame: r.frame }]; }), T("新建主体局部保留"));
       if (!S.sel.has(o.id) || S.sel.size !== 1) select(o.id);
       setLog(T`新建了「${name}」：范围里保留，「${o.name}」在范围外的部分生成时重绘（画面上是棋盘格）`);
     } catch (err) { setLog(err.message, true); }
