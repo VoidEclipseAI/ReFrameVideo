@@ -4,6 +4,7 @@ build() 一次算出整段的区号图（regions.py）和粗剪；图层没变�
 guide_video() 是交给 H3 的 <Video 1>（粗剪缩到 768 宽，空区涂灰）。
 """
 import json
+import zlib
 import threading
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from PIL import Image
 
 from engine import check_cancel
 from project import CLEAN_OPTS, write_video
+import retime as RT
 from regions import BODY, EMPTY, MASK_OPTS, REDRAW, TRANS, _Layout, cell_zones, frame_one, frame_rect, redrawn, trans_opts, zone_overlay
 
 
@@ -24,7 +26,7 @@ def _pmap(fn, n):
         return list(ex.map(fn, range(n)))
 
 
-PREP_VER = 47                   # 分区 / 粗剪的算法改了就加 1：旧缓存作废
+PREP_VER = 53                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
 
 
 def prep_key(project, op):
@@ -36,7 +38,7 @@ def prep_key(project, op):
     objs = [[o["id"], o.get("mask"), o.get("alpha"), o.get("edge"), o.get("grow"), o.get("box_ext"), o.get("ext_masks"), o.get("keep_masks"), o.get("box_margin"), o.get("off"),
              [o.get(k) for k in MASK_OPTS], o.get("parts", []), o.get("edits"), sum((o.get("medits") or {}).values()), o.get("start"), o.get("end"), [o.get(k) for k in CLEAN_OPTS]]
             for o in sorted(project.objects_in(vid), key=lambda o: o["id"])]
-    raw = json.dumps([PREP_VER, IM.layer_sig(project, vid), objs, bool((project.data.get("trans") or {}).get("blue")), trans_opts(project)], sort_keys=True, default=str)
+    raw = json.dumps([PREP_VER, IM.layer_sig(project, vid), objs, bool((project.data.get("trans") or {}).get("blue")), trans_opts(project), project.data.get("vseg")], sort_keys=True, default=str)
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
@@ -48,10 +50,11 @@ def build(project, op, log):
     meta_f = cdir / "prep.json"
     if meta_f.exists():
         meta = json.loads(meta_f.read_text(encoding="utf-8"))
-        if meta.get("key") == key and (cdir / "prep_comp.npy").exists() and (cdir / "prep_zones.npy").exists():
+        arrs = meta.get("arrays") or {}
+        if meta.get("key") == key and all((cdir / f"prep_{k}.z").exists() for k in ("comp", "zones")) and arrs.keys() >= {"comp", "zones"}:
             L = _Layout(project, op)
             work = project.new_pass_dir(L.base)
-            comp, zones = np.load(cdir / "prep_comp.npy"), np.load(cdir / "prep_zones.npy")
+            comp, zones = (_load_z(cdir / f"prep_{k}.z", arrs[k]) for k in ("comp", "zones"))
             src = Path(meta.get("work", ""))
             if not src.exists():                         # 旧缓存存的是相对路径 / 老项目迁移前的路径：按项目里的生成文件夹找
                 src = project.gen_dir() / src.name
@@ -65,10 +68,25 @@ def build(project, op, log):
                         masks=L.masks, Ms=L.Ms, base=L.base, rect=frame_rect(project), layout=L)
     c = _build(project, op, log)
     cdir.mkdir(exist_ok=True)                            # 当场存（约 2 秒）：之后合成会把首帧 / 尾帧锚点写进同一个数组，不能晚存
-    np.save(cdir / "prep_comp.npy", c["comp"])
-    np.save(cdir / "prep_zones.npy", c["zones"])
-    meta_f.write_text(json.dumps(dict(key=key, work=str(Path(c["work"]).resolve()))), encoding="utf-8")   # 绝对路径：从哪个目录启动都找得到
+    arrs = {k: _save_z(cdir / f"prep_{k}.z", c[k]) for k in ("comp", "zones")}
+    for f in ("prep_comp.npy", "prep_zones.npy"):                # 旧版不压缩的缓存（每个项目约 1 GB）：换成压缩的就删掉
+        (cdir / f).unlink(missing_ok=True)
+    meta_f.write_text(json.dumps(dict(key=key, work=str(Path(c["work"]).resolve()), arrays=arrs)), encoding="utf-8")   # 绝对路径：从哪个目录启动都找得到
     return c
+
+
+def _save_z(path, a):
+    """粗剪缓存压缩存（2026-11-26，C 盘满了）：zlib 1 级，粗剪约 4 倍、分区约 70 倍；存约 9 秒、读约 2 秒（1344×1344×124 帧）。"""
+    a = np.ascontiguousarray(a)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(zlib.compress(a.tobytes(), 1))
+    tmp.replace(path)
+    return dict(shape=list(a.shape), dtype=str(a.dtype))
+
+
+def _load_z(path, info):
+    buf = bytearray(zlib.decompress(path.read_bytes()))          # bytearray：可写（合成会把首帧 / 尾帧锚点写进粗剪）
+    return np.frombuffer(buf, dtype=info["dtype"]).reshape(info["shape"])
 
 
 def _build(project, op, log):
@@ -77,7 +95,14 @@ def _build(project, op, log):
     base_vid, frames, n, h, w = L.base, L.frames, L.n, L.h, L.w
     shown, moved, lifted, masks, Ms = L.shown, L.moved, L.lifted, L.masks, L.Ms
     check_cancel()
-    log(f"① 合成：变换 {len(moved)} 个（{'、'.join(o['name'] for o in moved) or '无'}），隐藏 {len(lifted) - len(moved)} 个")
+    added = [o for o in shown if o["id"] in L.src]
+    log(f"① 合成：变换 {len(moved)} 个（{'、'.join(o['name'] for o in moved) or '无'}），隐藏 {len([o for o in lifted if o not in moved and o['id'] not in L.tm])} 个"
+        + (f"，导入素材 {len(added)} 个（{'、'.join(o['name'] for o in added)}）" if added else "")
+        + "".join(f"，{k} {len(v)} 个（{'、'.join(o['name'] for o in v)}）" for k, v in
+                  (("调速", [o for o in shown if o["id"] in L.tm and not o.get("parent_id")]), ("复制", [o for o in shown if o["id"] in L.dup and not o.get("parent_id")])) if v))
+    if L.kept:
+        segs = [f"{a}–{b}" for a, b, k in RT.vseg_segments(project.data.get("vseg"), n) if k]
+        log(f"  视频分段：第 {', '.join(segs)} 帧保持原视频（不重绘）")
     zones = np.zeros((n, h, w), np.uint8)                # 区号：KEEP / REDRAW / EMPTY / BODY / TRANS（regions.py）
     grey = np.zeros((n, h, w), bool)                     # 粗剪里涂灰 128 的地方
     def zi(i):

@@ -23,7 +23,7 @@ const alphaCache = new Map();   // "主体:帧" → 该帧图层的透明度（�
 function alphaData(o, i) {
   const im = ghostFrames(o)[i];
   if (!im || !im.complete || !im.naturalWidth) return null;
-  const key = o.id + ":" + i;
+  const key = o.id + ":" + i + ":" + retimeKey(o);
   if (!alphaCache.has(key)) {
     const c = document.createElement("canvas");
     c.width = im.naturalWidth; c.height = im.naturalHeight;
@@ -36,7 +36,7 @@ function alphaData(o, i) {
 }
 function hitLocal(p) {   // 返回 id；null = 没点中；undefined = 图层帧还没加载好，判断不了
   for (const o of layersFrontToBack()) {
-    if (!o.visible || S.i < o.start || S.i > o.end) continue;
+    if (!o.visible || !bodyOn(o, S.i)) continue;                     // 调速过的：按这一帧显示的原视频帧
     const a = alphaData(o, S.i);
     if (!a) return undefined;
     const s = invert(o, p), x = Math.round(s[0] * a.w / S.d.w), y = Math.round(s[1] * a.h / S.d.h);
@@ -69,9 +69,10 @@ $("#stage").addEventListener("pointerdown", async (e) => {
     if (m[0] >= f.x && m[0] <= f.x + f.w && m[1] >= f.y && m[1] <= f.y + f.h) return startFrameDrag("move", e);
     setFrameMode(false);                                          // 点到画幅外：退出画幅编辑，照常选主体
   }
+  if (motionDown(e)) return;                                      // 运动蒙版的框 / 把手 / 关键帧点
   S.pdown = true;
   const m0 = toVideo(e), handle = e.target.dataset?.h;
-  const sel = selected().filter((o) => o.visible && S.i >= o.start && S.i <= o.end);
+  const sel = selected().filter((o) => o.visible && bodyOn(o, S.i));
   const xspan = e.target.dataset?.xs, xside = e.target.dataset?.x;
   if ((xspan || xside) && sel.length === 1 && !sel[0].locked && curExt(sel[0])) {   // 拖主体扩绘区的箭头 / 拉开那条边的范围两头：拖的是一份拷贝，松手才存
     const o = sel[0], m = { ...curExt(o) }, base = extRect(o, S.i).base;
@@ -120,6 +121,7 @@ addEventListener("pointermove", (e) => {
   if (S.refine) return refineMove(e);
   if (S.shape) return shapeMove(e);
   if (S.fdrag) return frameMove(e);
+  if (S.mdrag) return motionMove(e);
   if (S.xdrag) {                                                 // 扩展量 = 鼠标到主体外框那条边的距离（只往外，不往里）
     const m = toVideo(e), X = S.xdrag, b = X.base;
     if (X.span) {                                                  // 范围：按外框的比例，两头至少留 5%
@@ -178,6 +180,7 @@ function setTf(o, tf, srcPt, outPt) {   // 设新变换，同时调整平移，�
 
 addEventListener("pointerup", () => {
   S.pdown = false;
+  if (S.mdrag) return motionUp();
   if (S.xdrag) {
     const X = S.xdrag;
     S.xdrag = null;
@@ -218,6 +221,8 @@ function drawTimeline() {
   $("#range").style.left = fx(S.start) + "%";
   $("#range").style.width = Math.max(fx(S.end) - fx(S.start), 0.5) + "%";
   $("#playhead").style.left = fx(S.fi ?? S.i) + "%";
+  if (typeof vsegMarkCur === "function") vsegMarkCur();
+  if (typeof renderTlPanel === "function") renderTlPanel();        // 「时间」组的时间轴面板（07i-vseg.js）
   $("#rangeText").textContent = T`帧范围 ${S.start}–${S.end} · ${((S.end - S.start + 1) / S.d.fps).toFixed(2)} s`;
 }
 function trackFrame(e) {
@@ -306,6 +311,11 @@ addEventListener("keydown", (e) => {
   if (S.shape && shapeKey(e, ctrl)) return;
   if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (ctrl && e.key.toLowerCase() === "y") { e.preventDefault(); return redo(); }
+  if (ctrl && !e.shiftKey && e.key.toLowerCase() === "d") {        // 复制图层（07h-retime.js）
+    e.preventDefault();
+    if (selected().length === 1 && !still) duplicateLayer(selected()[0]);
+    return;
+  }
   if (ctrl && (e.code === "BracketRight" || e.code === "BracketLeft")) {
     e.preventDefault();
     const up = e.code === "BracketRight";

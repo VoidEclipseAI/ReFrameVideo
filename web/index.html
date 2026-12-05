@@ -173,6 +173,7 @@
         <div id="range"><div class="handle" data-h="start"></div><div class="handle" data-h="end"></div></div>
         <div id="playhead"></div>
       </div>
+      <div id="vsegTrack" hidden></div>
       <div id="objBars"></div>
     </div>
   </section>
@@ -184,6 +185,7 @@
     <button data-group="gen" data-icon="sparkles" title="生成：视频编辑时是视频生成，图片编辑时是图片生成"><span class="pr-lbl" id="genRailLbl">生成</span></button>
     <button data-group="mask" data-icon="brush" title="蒙版（P）"><span class="pr-lbl">蒙版</span></button>
     <button data-group="transform" data-icon="move" title="变换：位置 / 大小 / 旋转 / 不透明度"><span class="pr-lbl">变换</span></button>
+    <button data-group="time" data-icon="clock" title="时间：视频分段 / 图层调速"><span class="pr-lbl">时间</span></button>
     <button data-group="frame" data-icon="crop" title="输出画幅：比例 / 扩图 / 裁切黑边 / 导出"><span class="pr-lbl">画幅</span></button>
     <button data-group="versions" data-icon="film" title="历史版本"><span class="pr-lbl">版本</span></button>
     <button data-group="export" data-icon="download" title="导出：打包这一步交给模型的素材、提示词和工作流，下载后可在自己的 ComfyUI 跑"><span class="pr-lbl">导出</span></button>
@@ -234,7 +236,7 @@
           <button data-z="down" data-icon="arrow-down" title="下移一层（Ctrl+[）" aria-label="下移一层"></button>
           <button data-z="back" data-icon="to-back" title="置底（Ctrl+Shift+[）" aria-label="置底"></button>
           <span class="la-sep"></span>
-          <button id="addLayerBtn" data-icon="plus" title="新建空区蒙版 / 背景预填（方块 / 圆形 / 多边形…）" aria-label="新建空区蒙版或背景预填"></button>
+          <button id="addLayerBtn" data-icon="plus" title="导入素材 / 新建空区蒙版 / 背景预填（方块 / 圆形 / 多边形…）" aria-label="导入素材或新建蒙版图层"></button>
           <span class="grow"></span>
           <button id="mergeLayerBtn" data-icon="merge" title="合并图层" aria-label="合并图层"></button>
           <button id="delLayerBtn" class="danger" data-icon="trash" title="删除图层" aria-label="删除图层"></button>
@@ -340,17 +342,28 @@
         <div class="panel-group-title" title="空区蒙版 / 背景预填 / 保护蒙版这类自己画的蒙版图层，每画一次是一个新图层">手绘蒙版 <span class="sub" id="shapeKindVal"></span></div>
         <div class="shape-new">
           <button type="button" class="ghostbtn" data-kind="bgswap" title="新建替换背景：主体以外全部当空区，生成时整片重画背景，主体保持原样">＋ 替换背景</button>
+          <button type="button" class="ghostbtn" data-kind="motion" title="新建运动蒙版：一个沿关键帧移动的框（空区），用来往视频里加会动的东西">＋ 运动蒙版</button>
           <button type="button" class="ghostbtn" data-kind="hole" title="新建空区蒙版：画的地方当空区，生成时重绘">＋ 空区蒙版</button>
           <button type="button" class="ghostbtn" data-kind="prefill" title="新建背景预填：范围里本来就是空区的地方，生成时用背景图填（不涂灰），仍然重绘">＋ 背景预填</button>
           <button type="button" class="ghostbtn" data-kind="protect" title="新建保护蒙版：画的地方一律不重绘，保留原样">＋ 保护蒙版</button>
         </div>
         <div id="shapeEdit" hidden>
-        <div class="mctl mrow" title="帧范围：这个蒙版只在这几帧生效（也可以在时间轴上拖色条两端）">
+        <div class="mctl mrow" id="shapeFrRow" title="帧范围：这个蒙版只在这几帧生效（也可以在时间轴上拖色条两端）">
           <div class="mhead"><span class="ml">帧范围</span></div>
           <div class="shape-fr"><input id="shapeStart" type="number" min="0" step="1" aria-label="起始帧"> – <input id="shapeEnd" type="number" min="0" step="1" aria-label="结束帧"></div>
         </div>
         <div class="mctl mrow" title="启用：关掉 = 当这个蒙版不存在（和图层行上的眼睛一样）">
           <label class="mhead chk"><input type="checkbox" id="shapeOn"> 启用</label>
+        </div>
+        <div id="motionEdit" hidden>
+          <div class="mctl mrow" title="框里要出现的东西（英文），生成视频时写进提示词。外观靠首帧 / 关键帧参考图定">
+            <div class="mhead"><span class="ml">物体描述（英文）</span></div>
+            <textarea id="motionDesc" rows="3" maxlength="300" placeholder="a golden retriever walking"></textarea>
+          </div>
+          <div class="mctl mrow" title="帧范围 = 第一个到最后一个关键帧。画面上拖框 = 在播放头这一帧加 / 改关键帧">
+            <div class="mhead"><span class="ml">关键帧</span></div>
+            <div id="motionKeys"></div>
+          </div>
         </div>
         </div>
         </div>
@@ -442,6 +455,57 @@
           <button type="button" class="ghostbtn" id="tfPaste" data-icon="layers" title="把复制的大小、旋转、翻转套到选中的图层上（位置不变，按变换中心对齐）">粘贴变换</button>
         </div>
         <label class="op">不透明度 <input type="range" id="opacity" min="0" max="100"> <span id="opacityVal"></span></label>
+      </div>
+      </div>
+    </section>
+    <section class="pgroup" data-group="time">
+      <div class="sb-scroll">
+      <div class="panel" id="tlPanel">
+        <h3 class="ph-row">时间轴 <span class="sub" id="tlInfo"></span></h3>
+        <div class="grid">
+          <label title="播放头停在第几帧（和时间轴上点 / 拖播放头一样）"><span>当前帧</span> <input type="number" id="tlFrame" min="0" step="1"></label>
+          <span></span>
+          <label title="时间轴蓝色选区从第几帧开始（和拖选区左端、按 I 一样）。播放只放选区；「切出选区」只留选区"><span>帧范围从第</span> <input type="number" id="tlStart" min="0" step="1"></label>
+          <label title="时间轴蓝色选区到第几帧结束（和拖选区右端、按 O 一样）"><span>帧范围到第</span> <input type="number" id="tlEnd" min="0" step="1"></label>
+        </div>
+        <div class="row tf-acts">
+          <button type="button" class="ghostbtn" id="tlPlay" data-icon="play" title="播放 / 暂停（空格）">播放</button>
+          <button type="button" class="ghostbtn" id="tlFirst" data-icon="skip-back" title="第一帧">第一帧</button>
+          <button type="button" class="ghostbtn" id="tlLast" data-icon="skip-forward" title="最后一帧">最后一帧</button>
+        </div>
+        <div class="row tf-acts">
+          <button type="button" class="ghostbtn" id="tlCache" data-icon="zap" title="缓存整段（和时间轴下面的闪电按钮一样）">缓存整段</button>
+          <button type="button" class="ghostbtn" id="tlTrim" data-icon="scissors" title="切出选区：蓝色选区以外的帧去掉，另存成新项目（原项目不动）">切出选区</button>
+        </div>
+      </div>
+      <div class="panel" id="mrPanel">
+        <h3 class="ph-row">蒙版帧范围</h3>
+        <div class="mr-list" id="mrList"></div>
+        <div class="mask-stats sub" id="mrNote"></div>
+      </div>
+      <div class="panel" id="vsegPanel">
+        <h3 class="ph-row">视频分段</h3>
+        <div class="vseg-list" id="vsegList"></div>
+        <div class="row tf-acts"><button type="button" class="ghostbtn" id="vsegCut" data-icon="scissors" title="在播放头这一帧把整段视频切开。每段可以设成「生效」（编辑照常）或「保持原视频」（这段不重绘，编辑都不生效）。时间轴「分段」那一行的竖线 = 切点：拖动改位置，双击删除">在播放头切开</button></div>
+        <div class="mask-stats sub" id="vsegNote"></div>
+      </div>
+      <div class="panel" id="timePanel">
+        <h3 class="ph-row">时间 <span class="sub" id="timeName"></span></h3>
+        <div class="grid">
+          <label id="rtSpeedRow" title="0.25–4 倍。慢放是重复帧（不插帧），画面会一卡一卡"><span>速度 ×</span> <input type="number" id="rtSpeed" min="0.25" max="4" step="0.25"></label>
+          <label title="图层晚几帧出现；负数 = 提前（一开始就在的图层从它自己的第 n 帧开始放）。也可以在时间轴上拖它的色条"><span>延迟 / 提前（帧）</span> <input type="number" id="rtDelay" step="1"></label>
+          <label title="只用这个图层原视频第几帧起（截掉前面的）。也可以拖时间轴上色条的两端"><span>截取从第</span> <input type="number" id="rtTrimA" step="1"></label>
+          <label title="只用到原视频第几帧（截掉后面的）"><span>到第（帧）</span> <input type="number" id="rtTrimB" step="1"></label>
+          <label class="lock-ratio" title="在图层自己出现的那段里从后往前放"><input type="checkbox" id="rtReverse"> 倒放</label>
+          <label class="lock-ratio" title="这几帧停在开始那一帧的画面，之后接着放（后面整体顺延）"><input type="checkbox" id="rtFreezeOn"> 定格</label>
+          <label title="定格从第几帧开始"><span>定格从第</span> <input type="number" id="rtFreezeA" min="0" step="1"></label>
+          <label title="定格到第几帧结束"><span>到第（帧）</span> <input type="number" id="rtFreezeB" min="0" step="1"></label>
+          <label title="放完了而原来这个主体到视频结束还在：之后在最后一帧的外接框里接着画（交给 H3）。这个框往外扩几像素（原视频像素）"><span>放完后重绘框外扩 px</span> <input type="number" id="rtPad" min="0" max="2000" step="1"></label>
+        </div>
+        <div class="rt-segs" id="rtSegs"></div>
+        <div class="row tf-acts"><button type="button" class="ghostbtn" id="rtCutAdd" data-icon="scissors" title="在播放头这一帧把这个图层切成两段，每段可以设不同的速度（变速）。时间轴色条上的竖线 = 切点：拖动改位置，双击删除">在播放头加切点</button></div>
+        <div class="row tf-acts"><button type="button" class="ghostbtn" id="rtReset" data-icon="rotate-ccw" title="速度回到 1 倍，去掉延迟、截取、倒放、定格、切点">重置调速</button></div>
+        <div class="mask-stats sub" id="rtNote"></div>
       </div>
       </div>
     </section>
@@ -783,6 +847,26 @@
   </div>
 </div>
 
+<div id="importDlg" class="ui-dialog" hidden role="dialog" aria-modal="true" aria-label="导入素材">
+  <div class="dlg-card">
+    <div class="dlg-head"><strong>导入素材</strong><button class="dlg-close icon-btn" data-icon="x" title="关闭" aria-label="关闭"></button></div>
+    <div class="dlg-body">
+      <p>把外部的视频、图片序列或图片做成一个图层，和识别出来的图层一样移动、调前后顺序、设重绘范围。原视频里本来没有它，所以不留空洞。</p>
+      <label>文件<input id="impPath" placeholder="视频 / 图片序列里任意一张 / 单张图"><button id="impPick" class="ghostbtn" type="button">选择…</button></label>
+      <p id="impInfo"></p>
+      <label>名称<input id="impName"></label>
+      <div id="impSamBox" class="imp-sam" hidden>
+        <label>要抠的东西<input id="impText" placeholder="比如 person、cat（英文效果最好）"></label>
+        <label class="chk"><input type="checkbox" id="impMatte" checked>MatAnyone2 柔边</label>
+        <label class="chk"><input type="checkbox" id="impColor" checked>颜色匹配（把素材的调色换成这段视频的）</label>
+      </div>
+      <label>从第几帧出现<input id="impStart" type="number" min="0" step="1" value="0"></label>
+      <label>播完之后<select id="impTail"><option value="hide">消失</option><option value="hold">停在最后一帧</option><option value="loop">循环</option></select></label>
+    </div>
+    <div class="dlg-foot"><span class="grow"></span><button id="impGo" class="primary-sm" disabled>导入</button></div>
+  </div>
+</div>
+
 <div id="leaveShapeDlg" class="ui-dialog" hidden role="dialog" aria-modal="true" aria-label="正在画的蒙版还没确定">
   <div class="dlg-card">
     <div class="dlg-head"><strong>正在画的蒙版还没确定</strong><button class="dlg-close icon-btn" data-icon="x" title="关闭" aria-label="关闭"></button></div>
@@ -994,6 +1078,10 @@
 <script src="app/07c-pcache.js"></script>
 <script src="app/07d-reflist.js"></script>
 <script src="app/07e-mention.js"></script>
+<script src="app/07f-import.js"></script>
+<script src="app/07g-motion.js"></script>
+<script src="app/07h-retime.js"></script>
+<script src="app/07i-vseg.js"></script>
 <script src="app/08-imagetabs.js"></script>
 <script src="app/09-generate.js"></script>
 <script src="ui/task-window.js"></script>

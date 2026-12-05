@@ -109,6 +109,17 @@ def read_video(path):
     return np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3).copy(), fps
 
 
+def frame_at(path, i):
+    """只解码第 i 帧（原分辨率）。"""
+    w, h, _ = probe(path)
+    raw = subprocess.run([FFMPEG, "-v", "error", "-i", str(path), "-vf", f"select=eq(n\\,{int(i)})", "-frames:v", "1",
+                          "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True, check=True).stdout
+    if len(raw) < w * h * 3:                             # 帧号越界之类：退回整段读
+        return read_video(path)[0][i]
+    return np.frombuffer(raw[:w * h * 3], np.uint8).reshape(h, w, 3).copy()
+
+
 def write_video(path, frames, fps, audio_from=None, crf=12):
     h, w = frames[0].shape[:2]
     cmd = [FFMPEG, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -591,6 +602,12 @@ class Project:
                     m = self.raw_masks_by_id(mid)[a:b + 1]
                     np.savez_compressed(md / f"{mid}.npz", shape=np.array(m.shape), bits=np.packbits(m))
                     done.add(mid)
+            sid = o.get("src")                             # 导入素材的颜色视频：按帧切
+            if sid and "src_" + sid not in done:
+                f = self.src_video(sid)
+                if f.exists():
+                    write_video(md / f.name, read_video(f)[0][a:b + 1], self.data["fps"])
+                done.add("src_" + sid)
             aid = o.get("alpha")
             if aid and "alpha_" + aid not in done:
                 f = self.root / "masks" / f"alpha_{aid}.npz"
@@ -642,6 +659,12 @@ class Project:
                     exts.append(em)
             if "ext_masks" in o:
                 o["ext_masks"] = exts
+            if o.get("track"):                             # 运动蒙版：关键帧帧号减 a；选区两头在两个关键帧之间时在那里补一个关键帧（框位置不变）
+                from motionmask import box_at
+                tr = o["track"]
+                ends = [t for t in (a, b) if tr[0]["f"] < t < tr[-1]["f"] and not any(x["f"] == t for x in tr)]
+                keys = [dict(x) for x in tr if a <= x["f"] <= b] + [dict(zip(("x", "y", "w", "h"), box_at(tr, t)), f=t, ease="linear") for t in ends]
+                o["track"] = sorted((dict(x, f=x["f"] - a) for x in keys), key=lambda x: x["f"])
 
         objs = []
         for o in self.data["objects"]:
@@ -651,6 +674,8 @@ class Project:
             if not r:
                 continue
             o = copy.deepcopy(o)
+            if o.pop("retime", None):                      # 调速是按整段帧号算的（延迟 / 定格），切出来以后对不上：不带过去
+                log(f"「{o['name']}」的调速设置没带过来（切出选区后帧号变了），需要的话在新项目里重新设")
             o["version"] = "v0"
             o["start"], o["end"] = r
             carry_files(o)
@@ -670,6 +695,13 @@ class Project:
         for key in ("frame", "trans", "parts_pixels"):
             if key in self.data:
                 q.data[key] = copy.deepcopy(self.data[key])
+        if self.data.get("vseg"):                         # 视频分段：切点按新帧号平移，保持原视频的段照旧
+            import retime as RT
+            kept = RT.vseg_kept(self.data["vseg"], int(self.data["n"]))
+            cuts = [f - a for f in self.data["vseg"]["cuts"] if a < f <= b]
+            q.data["vseg"] = RT.vseg_clean({"cuts": cuts, "keep": [s for s in [0] + cuts if s + a in kept]}, k)
+            if q.data["vseg"] is None:
+                q.data.pop("vseg")
         log(f"带过来 {len(objs)} 个图层和画幅（第 {a}–{b} 帧 → 新项目第 0–{k - 1} 帧）")
 
     def log_action(self, act, **data):
@@ -957,7 +989,7 @@ class Project:
                 return json.dumps(v[:2] + sorted(v[2:], key=lambda x: x[0]), sort_keys=True)
             except (ValueError, TypeError, IndexError, KeyError):
                 return s
-        bkey = lambda v, it: json.dumps([IM.edit_sig(self, v), it.get("layer_opts") or {}], sort_keys=True)   # = refedit.base_key
+        bkey = lambda v, it: json.dumps([IM.edit_sig(self, v, IM.still_index(self, it) if it["kind"] in IM.STILLS else None), it.get("layer_opts") or {}], sort_keys=True)   # = refedit.base_key
         for it in [it for it in self.data.get("images", []) if it.get("version") == src and it["kind"] in ("first", "last", "key", "card")]:
             c = json.loads(json.dumps(it))
             c["id"], c["version"] = uuid.uuid4().hex[:8], vid
@@ -1032,6 +1064,10 @@ class Project:
             value = removed.get(field)
             if value and not any(o.get(field) == value for o in remaining):
                 targets.append(root / 'masks' / f'{prefix}{value}.npz')
+        sid = removed.get("src")                          # 导入素材的颜色视频和预览帧：别的图层（复制的版本）还在用就留着
+        if sid and not any(o.get("src") == sid for o in remaining):
+            targets.append(root / 'masks' / f'src_{sid}.mp4')
+            targets.extend((root / 'masks').glob(f'src_{sid}_proxy*'))
         cache = root / self.cache_dir().name
         if cache.exists():
             targets.extend(p for p in cache.iterdir() if p.name.startswith(f'layer_{oid}_'))
@@ -1309,14 +1345,53 @@ class Project:
 
     def frame(self, vid, i):
         """只解码第 i 帧（原分辨率）。取首帧 / 尾帧时不用把整段视频读进内存（整段要 7 秒多）。"""
-        path = self.video(vid)
-        w, h, _ = probe(path)
-        raw = subprocess.run([FFMPEG, "-v", "error", "-i", str(path), "-vf", f"select=eq(n\\,{int(i)})", "-frames:v", "1",
-                              "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                             capture_output=True, check=True).stdout
-        if len(raw) < w * h * 3:                         # 帧号越界之类：退回整段读
-            return self.frames(vid)[i]
-        return np.frombuffer(raw[:w * h * 3], np.uint8).reshape(h, w, 3).copy()
+        return frame_at(self.video(vid), i)
+
+    # --- 导入素材（外部图层，字段 src）：颜色不取项目视频，取 masks/src_<sid>.mp4（导入时已换算成项目的帧数和画面大小）。
+    # 部位跟着父图层的来源走。没有 src = 普通图层，照旧取这个版本的视频。
+    def src_of(self, o):
+        if o.get("src"):
+            return o["src"]
+        return self.obj(o["parent_id"]).get("src") if o.get("parent_id") else None
+
+    def src_video(self, sid):
+        return self.root / "masks" / f"src_{sid}.mp4"
+
+    # --- 图层调速（retime.py）：本体第 t 帧取原视频第 time_map(o)[t] 帧；部位跟父图层走。没调速 = None（照原时间）。
+    def time_map(self, o):
+        r = self.obj(o["parent_id"]) if o.get("parent_id") else o
+        rt = r.get("retime")
+        if not rt:
+            return None
+        import retime as RT
+        return RT.tmap(rt, int(r["start"]), int(r["end"]), int(self.data["n"]))
+
+    def is_dup(self, o):
+        """复制出来的图层（字段 dup）：原视频里没有它，原位置不留空区。部位跟父图层走。"""
+        return bool(o.get("dup") or (o.get("parent_id") and self.obj(o["parent_id"]).get("dup")))
+
+    def layer_video(self, o):
+        sid = self.src_of(o)
+        return self.src_video(sid) if sid else self.video(o["version"])
+
+    def layer_frames(self, o):
+        return read_video(self.layer_video(o))[0]
+
+    def layer_frame(self, o, i):
+        return frame_at(self.layer_video(o), i)
+
+    def layer_proxy_dir(self, o):
+        """图层的预览帧文件夹：普通图层 = 版本的预览帧，导入素材 = 它自己的（没有就现做）。"""
+        sid = self.src_of(o)
+        if not sid:
+            return self.proxy_dir(o["version"])
+        w = self.pw()
+        d = self.root / "masks" / f"src_{sid}_proxy{w}"
+        if not (d / "00001.jpg").exists():
+            with _proxy_lock:
+                if not (d / "00001.jpg").exists():
+                    make_proxy(self.src_video(sid), d, w)
+        return d
 
     def new_pass_dir(self, vid=None):
         """一次生成 / 识别的工作文件夹：中间文件work/生成gen/NNN（编号全项目连续，结果 id 用它，不能撞）。

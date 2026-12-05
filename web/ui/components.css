@@ -1119,3 +1119,41 @@ body #sidebar #refGenPanel #imgCount { flex: none; width: 64px; justify-self: st
 body #sidebar #genPanel .model-col > .seed-row input,
 body #sidebar #refGenPanel .seed-row #imgSeed { flex: none; width: 112px; justify-self: start; }
 body #sidebar #layerList input.fr { min-height: 0; height: 20px; padding: 0 2px; font-size: 11px; text-align: center; }   /* 图层行的帧范围：原来被面板通用的 30 高撑大 */
+
+/* 蒙版面板：运动蒙版的物体描述、关键帧列表 */
+#motionDesc { width: 100%; box-sizing: border-box; resize: vertical; min-height: 56px; }
+#motionKeys { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+#motionKeys .mkrow { display: grid; grid-template-columns: 1fr 96px 24px; gap: 6px; align-items: center; }
+#motionKeys .mkrow.on .mkgo { border-color: var(--accent); color: var(--accent); }
+#motionKeys .mkgo { justify-content: flex-start; height: 26px; }
+#motionKeys select { height: 26px; }
+#shapeEdit [hidden] { display: none !important; }   /* .mrow 的 display 会盖掉 hidden（运动蒙版不显示帧范围那行） */
+#motionKeys .mkgo { white-space: nowrap; }
+
+/* 「时间」面板：分段变速的每一段 */
+.rt-segs { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.rt-segs:empty { display: none; }
+.rt-seg { display: grid; grid-template-columns: 1fr auto 28px; gap: 6px; align-items: center; padding: 2px 4px; border-radius: 4px; font-size: 12px; cursor: pointer; }
+.rt-seg.on { outline: 1px solid var(--accent, #4a8cff); }
+.rt-seg input { width: 56px; }
+
+/* 视频分段（07i-vseg.js）：「时间」面板的分段列表 + 时间轴「分段」一行（保持原视频的段是斜线） */
+.vseg-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.vseg-list:empty { display: none; }
+.vseg-row { display: grid; grid-template-columns: 1fr auto 28px; gap: 6px; align-items: center; padding: 2px 4px; border-radius: 4px; font-size: 12px; cursor: pointer; }
+.vseg-row.on { outline: 1px solid var(--accent, #4a8cff); }
+#vsegTrack { position: relative; height: 12px; margin-top: 6px; }
+#vsegTrack .vseg-lbl { position: absolute; left: 0; top: -1px; font-size: 9.5px; line-height: 14px; color: var(--sub); pointer-events: none; z-index: 2; padding: 0 3px; }
+#vsegTrack .vseg-seg { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: #5b6b84; opacity: .8; cursor: pointer; }
+#vsegTrack .vseg-seg.kept { background: #3a3d44 repeating-linear-gradient(45deg, rgba(255,255,255,.22) 0 3px, transparent 3px 7px); }
+#vsegTrack .vseg-seg.on { opacity: 1; outline: 1px solid #fff; outline-offset: 1px; }
+#vsegTrack .vseg-cut { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -2px; background: #fff; border: 1px solid #333; cursor: ew-resize; z-index: 3; }
+.vseg-row input { width: 56px; }
+#tlPanel .grid > span:empty { display: block; }
+.mr-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.mr-list:empty { display: none; }
+.mr-row { display: grid; grid-template-columns: 10px 1fr auto; gap: 6px; align-items: center; font-size: 12px; }
+.mr-row.off { opacity: .45; }
+.mr-row .sw { width: 10px; height: 10px; border-radius: 2px; }
+.mr-row .mr-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mr-row input { width: 52px; }

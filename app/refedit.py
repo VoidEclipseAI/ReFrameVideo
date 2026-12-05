@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from images import KINDS, STILLS, still_index, card_source, open_upload, edit_sig, find, folder, get, items, layer_sig
+from images import KINDS, STILLS, still_index, still_sig, card_source, open_upload, edit_sig, find, folder, get, items, layer_sig
 from project import obj_word
 from regions import EMPTY, MASK_OPTS, compose_still, frame_one, frame_rect, to_frame
 import panorama as PANO
@@ -85,7 +85,7 @@ def set_layer_opts(p, iid, oids, fields):
 
 def base_key(p, it):
     """这张参考图的画面取决于什么：视频里全部图层编辑 + 这张图的单图覆盖。变了就要重新取画面。"""
-    return json.dumps([edit_sig(p), it.get("layer_opts") or {}], sort_keys=True)
+    return json.dumps([edit_sig(p, None, still_index(p, it) if it["kind"] in STILLS else None), it.get("layer_opts") or {}], sort_keys=True)
 
 
 def still(p, it, log=print):
@@ -102,7 +102,7 @@ def still(p, it, log=print):
     comp, z, L = compose_still(pv, i, layout=True)  # 抠走的地方灰 128 = 空，出候选时 Qwen 才补
     people = np.zeros((H, W), bool)                  # 画面里现在的人（按移动 / 缩放 / 翻转后的位置）
     who, names = np.zeros((H, W), np.uint8), []      # 每个物体占哪里（1, 2, …；生成模式按它写「几个人、各在哪、什么姿势」）
-    for o in L.shown:
+    for o in L.shown if i not in L.kept else ():     # 视频分段「保持原视频」的帧：画面就是原片
         m = L.cmask(o["id"], i)                      # 移动过的：不含边缘外扩那一圈（新位置那一圈是空的）
         m = cv2.warpAffine(m.astype(np.uint8), L.Ms[o["id"]], (W, H), flags=cv2.INTER_NEAREST) > 0 if o in L.moved else m
         people |= m
@@ -113,8 +113,12 @@ def still(p, it, log=print):
     # 跟着它搬到新位置。女士的左手被挡，是因为放在男士身上某处、那里又被男士自己挡着（1009，2026-11-02 用户定）
     all_i = L.all_i(i)
     occ = np.zeros((H, W), bool)
-    for o in L.moved:
-        src = L.mask(o["id"], i)
+    for o in L.moved if i not in L.kept else ():
+        if o["id"] in L.src:                         # 导入素材：原片里本来没有它，不会挡着谁
+            continue
+        if o["id"] in L.dup:                         # 复制的图层：原片里也没有它
+            continue
+        src = L.hmask(o["id"], i)                    # 原片里它在哪（原时间；调速过的本体在别的帧）
         oth = all_i & ~src
         if not src.any() or not oth.any():
             continue
@@ -173,14 +177,14 @@ def take_base(p, it, log=print, keep=False):
         np.savez_compressed(d / "zones.npz", zones=st["zones"], people=st["people"], hole=hole, occ=st["occ"], who=st["who"])
         it["who"] = st["names"]
         has_bg = PANO.to_frame(p, i, d, it.get("bg_choice")) is not None
-        it.update(frame=i, version=it.get("version") or p.data["current"], sig=layer_sig(p), rect=st["rect"], base_key=base_key(p, it))
+        it.update(frame=i, version=it.get("version") or p.data["current"], sig=layer_sig(p, None, i), rect=st["rect"], base_key=base_key(p, it))
         if not keep or "use_bg" not in it:
             it["use_bg"] = has_bg
         if not keep or not it.get("sys"):
             it["sys"] = sys_default(it)
     elif it["kind"] == "card":
         o = p.obj(it["oid"])
-        frames = p.frames(o["version"])
+        frames = p.layer_frames(o)                   # 导入素材：取它自己的视频
         canvas, k = card_source(frames, p.masks(o["id"]))
         reset()
         Image.fromarray(canvas).save(d / "base.png", compress_level=1)
@@ -361,7 +365,7 @@ def upload_base(p, it, data, log=print):
             img = cv2.resize(img, (rect[2], rect[3]), interpolation=cv2.INTER_AREA)
         z = np.zeros(img.shape[:2], bool)
         np.savez_compressed(d / "zones.npz", zones=z.astype(np.uint8), people=z, hole=z, occ=z)
-        it.update(frame=still_index(p, it), version=it.get("version") or p.data["current"], sig=layer_sig(p), rect=rect)
+        it.update(frame=still_index(p, it), version=it.get("version") or p.data["current"], sig=still_sig(p, it), rect=rect)
         it["base_upload"] = True
         it["sys"] = sys_for(it, it.get("sys", ""))   # 没改过的默认提示换成「上传的画面」那份
     Image.fromarray(np.dstack([img, np.full(img.shape[:2], 255, np.uint8)])).save(d / "base.png", compress_level=1)

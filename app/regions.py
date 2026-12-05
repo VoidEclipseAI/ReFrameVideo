@@ -13,6 +13,8 @@ import cv2
 import numpy as np
 
 from engine import h3_canvas, h3_frames, h3_latent_groups, h3_latent_mask
+import retime as RT
+from retime import RUNOUT_SUFFIX as RUNOUT_KEY
 
 KEEP, REDRAW, EMPTY, BODY, TRANS = 0, 1, 2, 3, 4
 # 过渡（H3 画布像素，项目设置 trans = {grow, avoid}，视频生成面板调）：重绘区（重绘 + 空区）往外扩 grow，
@@ -247,9 +249,26 @@ class _Layout:
         visible = getattr(project, "layer_visible", lambda o: o.get("visible", True))
         matrices = {o["id"]: matrix_of(o) for o in objs}
         moved = lambda o: not np.allclose(matrices[o["id"]], np.eye(3)[:2])
-        self.lifted = [o for o in objs if not visible(o) or moved(o)]
+        src_of = getattr(project, "src_of", lambda o: o.get("src"))
+        self.src = {o["id"]: src_of(o) for o in objs if src_of(o)}       # 导入素材：颜色来自它自己的视频，原片里没有它（不留原位置空洞）
+        # 图层调速（retime.py）：本体第 i 帧取原视频第 tm[i] 帧（mask / core_i / rgb / alpha），原位置的洞照原时间（hmask）
+        time_map = getattr(project, "time_map", lambda o: None)
+        self.tm = {o["id"]: m for o in objs for m in [time_map(o)] if m is not None}
+        is_dup = getattr(project, "is_dup", lambda o: bool(o.get("dup")))
+        self.dup = {o["id"] for o in objs if is_dup(o)}                  # 复制出来的图层：原视频里没有它（不留原位置空洞）
+        self.lifted = [o for o in objs if o["id"] not in self.src and o["id"] not in self.dup
+                       and (not visible(o) or moved(o) or o["id"] in self.tm)]
         framed = frame_rect(project) != [0, 0, W, H]       # 只扩了画框（图层没动）也要能合成：画框外完全重绘
         self.shown = [o for o in objs if visible(o)]
+        self.runout = {}                                   # 调速放完后接着画：{图层 id: (最后放到那一帧的外接框（原片坐标，含 pad）, 从第几帧起)}
+        for o in self.shown:
+            if o.get("parent_id") or o["id"] not in self.tm:
+                continue
+            ro = RT.runout(o["retime"], int(o["start"]), int(o["end"]), self.n)
+            bb = ro and (o.get("bboxes") or [None] * self.n)[ro[0]]
+            if bb:
+                pad = int(o["retime"].get("pad") or 0)
+                self.runout[o["id"]] = ([bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad], ro[1])
         # 主体身上要留空的部分：轮廓重绘为负数（贴边一圈）、主体局部保留（范围外）。没移动的主体也生效
         self.shrink = {o["id"]: -float(o["ring_redraw"]) for o in self.shown if float(o.get("ring_redraw") or 0) <= -1}
         self.keep = {}
@@ -258,8 +277,13 @@ class _Layout:
             if lst:
                 self.keep[o["id"]] = lst
         self.trim = set(self.shrink) | set(self.keep)
-        if not self.lifted and not framed and not self.trim and not allow_unchanged:
+        added = any(o["id"] in self.src or o["id"] in self.dup for o in self.shown)   # 加进来的素材 / 复制的图层本身就是改动（没挪也能生成）
+        if not self.lifted and not framed and not self.trim and not added and not allow_unchanged:
             raise ValueError("图层都没动过：先在画面上移动 / 缩放 / 旋转，或隐藏物体，或改画框")
+        # 视频分段（retime.vseg_*）：保持原视频的帧编辑都不生效、不重绘（画框外照样补画）
+        self.kept = RT.vseg_kept(project.data.get("vseg"), self.n)
+        if len(self.kept) >= self.n and not framed and not allow_unchanged:
+            raise ValueError("视频分段都设成了「保持原视频」：没有要生成的帧")
         self.moved = [o for o in self.shown if moved(o)]
         self.full = {o["id"]: project.masks(o["id"]) for o in objs}
         self.full.update({o["id"]: project.masks(o["id"]) for o in self.protect})   # 保护蒙版（不在 objs 里）也要能按帧取
@@ -282,6 +306,7 @@ class _Layout:
         self._cache = {}
         self._frames = None
         self._one = {}
+        self._src_frames = {}
 
     @property
     def frames(self):
@@ -297,17 +322,47 @@ class _Layout:
             self._one[i] = self.project.frame(self.base, i)
         return self._one[i]
 
+    def bi(self, oid, i):
+        """第 i 帧这个图层的本体取原视频第几帧（调速过的按 tm；负数 = 这一帧没有本体）。"""
+        tm = self.tm.get(oid)
+        return i if tm is None else tm[i]
+
+    def rgb(self, o, i):
+        """图层 o 第 i 帧的颜色（全分辨率、原片坐标）：普通图层 = 这一帧原片，导入素材 = 它自己的视频那一帧。调速过的取 bi 那一帧。"""
+        j = self.bi(o["id"], i)
+        i = j if j >= 0 else i
+        sid = self.src.get(o["id"])
+        if not sid:
+            return self.frame(i)
+        from project import frame_at, read_video
+        if self._frames is not None:                     # 整段合成：整段读一次
+            if sid not in self._src_frames:
+                self._src_frames[sid] = read_video(self.project.src_video(sid))[0]
+            return self._src_frames[sid][i]
+        k = (sid, i)
+        if k not in self._one:
+            self._one[k] = frame_at(self.project.src_video(sid), i)
+        return self._one[k]
+
     @property
     def masks(self):                                     # 全分辨率（贴图层用）
         return self.full
 
-    def mask(self, oid, i):
+    def hmask(self, oid, j):
+        """原视频第 j 帧这个图层的遮罩（这个布局的分辨率）。原位置的洞用它（原时间）。"""
         if self.s == 1:
-            return self.full[oid][i]
-        k = (oid, i)
+            return self.full[oid][j]
+        k = (oid, j)
         if k not in self._cache:
-            self._cache[k] = cv2.resize(self.full[oid][i].astype(np.uint8), (self.w, self.h), interpolation=cv2.INTER_NEAREST) > 0
+            self._cache[k] = cv2.resize(self.full[oid][j].astype(np.uint8), (self.w, self.h), interpolation=cv2.INTER_NEAREST) > 0
         return self._cache[k]
+
+    def mask(self, oid, i):
+        """第 i 帧这个图层的本体遮罩（调速过的取 bi 那一帧；这一帧没有本体 = 全空）。"""
+        j = self.bi(oid, i)
+        if j < 0:
+            return np.zeros((self.h, self.w), bool)
+        return self.hmask(oid, j)
 
     def _erode(self, m, px):
         r = int(round(px))
@@ -320,11 +375,17 @@ class _Layout:
         crops = [c for c, a, b in self.keep.get(oid, ()) if (a is None or i >= a) and (b is None or i <= b)]
         if not crops:
             return None
-        return keep_region(self.full[oid][i], crops, h, w)
+        j = self.bi(oid, i)
+        if j < 0:
+            return np.zeros((h, w), bool)
+        return keep_region(self.full[oid][j], crops, h, w)
 
     def core_i(self, oid, i):
         """第 i 帧贴到画面上的抠图（全分辨率）：轮廓重绘为负数时往里收；有主体局部保留时只留保护范围里的。去掉的部分留空。"""
-        m = self.core[oid][i]
+        j = self.bi(oid, i)
+        if j < 0:
+            return np.zeros(self.core[oid].shape[1:], bool)
+        m = self.core[oid][j]
         if oid in self.shrink:
             m = self._erode(m, self.shrink[oid])
         kp = self.keep_i(oid, i, *m.shape) if oid in self.keep else None
@@ -344,13 +405,18 @@ class _Layout:
         return self._cache[k]
 
     def all_i(self, i):
+        """第 i 帧原视频里所有图层占的地方（原时间：复制的图层原视频里没有，不算）。"""
         m = np.zeros((self.h, self.w), bool)
         for o in self.objs:
-            m |= self.mask(o["id"], i)
+            if o["id"] not in self.dup:
+                m |= self.hmask(o["id"], i)
         return m
 
     def alpha(self, oid, i):
-        """MatAnyone 的半透明遮罩（0~255，按这个布局的分辨率）；没做过 = None。"""
+        """MatAnyone 的半透明遮罩（0~255，按这个布局的分辨率）；没做过 = None。调速过的取 bi 那一帧（没有本体 = None）。"""
+        i = self.bi(oid, i)
+        if i < 0:
+            return None
         a = self.project.proxy_alpha(oid, i)
         if a is None:
             return None
@@ -359,12 +425,14 @@ class _Layout:
     def zones_i(self, i):
         """第 i 帧的区号图（KEEP / EMPTY / BODY / TRANS），以及粗剪里涂灰 128 的地方（= 空区里不是本体的部分）。"""
         h, w = self.h, self.w
-        pl, covered, own = self._place(i)
-        src, bands = self._sources(i, pl, covered, own)
         full, body = np.zeros((h, w), bool), np.zeros((h, w), bool)
+        src, bands, own = {}, {}, {}
+        if i not in self.kept:                           # 保持原视频的帧：没有空区、没有本体，全是保留区
+            pl, covered, own = self._place(i)
+            src, bands = self._sources(i, pl, covered, own)
         for m in src.values():
             full |= m
-        for o in self.shown:                             # 本体 = 看得见的图层自己的像素（移动过的扣掉边缘外扩那一圈）
+        for o in self.shown if own else ():              # 本体 = 看得见的图层自己的像素（移动过的扣掉边缘外扩那一圈）
             body |= own[o["id"]] & ~bands[o["id"]] if o["id"] in bands else own[o["id"]]
         z = np.zeros((h, w), np.uint8)
         z[body] = BODY                                   # 本体不重绘
@@ -395,8 +463,8 @@ class _Layout:
 
     def blue_box(self, i):
         box = np.zeros((self.h, self.w), np.uint8)
-        for o in self.lifted:
-            ys, xs = np.nonzero(self.mask(o["id"], i))
+        for o in self.lifted if i not in self.kept else ():
+            ys, xs = np.nonzero(self.hmask(o["id"], i))
             if not len(xs):
                 continue
             pad = max(0, round((o.get("box_margin") or 0) * self.s))
@@ -412,6 +480,8 @@ class _Layout:
     def holes_by_layer(self, i):
         """第 i 帧每个图层造成的空区 {图层 id: 遮罩}（这个布局的分辨率、原片坐标），和 zones_i 同一套规则：
         原位置的洞（+ 方块）、移动后边缘外扩那一圈、扩大重绘范围的带。补瑕疵提示词按图层分块描述用。"""
+        if i in self.kept:
+            return {}
         pl, covered, own = self._place(i)
         return self._sources(i, pl, covered, own)[0]
 
@@ -439,14 +509,17 @@ class _Layout:
             b = self._hole_src(o, i)
             if b.any():                                  # 空区改成方块（不留人形：H3 / Qwen 会照人形空洞画出人）
                 # 往里收（空区扩展为负）最多收到这一帧物体自己的轮廓：原来的人不能从洞里露出来（和预览一样）
-                add(o["id"], (self._hole_grow(o, self._hole_shape(o, b)) | self.mask(o["id"], i)) & ~covered)
+                add(o["id"], (self._hole_grow(o, self._hole_shape(o, b)) | self.hmask(o["id"], i)) & ~covered)
+        for oid, (bb, t1) in self.runout.items():         # 调速放完后：最后放到那一帧的外接框（跟着图层变换）= 空区，提示词里写成这个主体接着动
+            if i >= t1:
+                add(oid + RUNOUT_KEY, self._runout_box(oid, bb) & ~covered)
         for o in self.shown:                             # 轮廓重绘为负数 / 主体局部保留范围外：图层身上不贴的部分 = 空区（完全重绘）
             if o["id"] in self.trim:
                 c = self.cmask(o["id"], i)
                 bands[o["id"]] = own[o["id"]] & ~(_warp(c, Ms[o["id"]], w, h) if o in self.moved else c)
                 add(o["id"], bands[o["id"]])
         for o in self.moved:
-            if o.get("edge_fill"):                       # 补被原片边截断的部分
+            if o.get("edge_fill") and o["id"] not in self.src:   # 导入素材没有「原片边」                       # 补被原片边截断的部分
                 ef = self._edge_fill(o, i)
                 if ef is not None:
                     add(o["id"], ef & ~covered)
@@ -512,16 +585,27 @@ class _Layout:
             out[o["id"]] = box & ~covered
         return out
 
+    def _runout_box(self, oid, bb):
+        """调速放完后的重绘框（这个布局的分辨率）：原片坐标的外接框 bb 按图层变换摆到现在的位置。"""
+        x0, y0, x1, y1 = (v * self.s for v in bb)
+        corners = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], np.float64)
+        M = self.Ms.get(oid)
+        if M is not None:
+            corners = corners @ M[:, :2].T + M[:, 2]
+        out = np.zeros((self.h, self.w), np.uint8)
+        cv2.fillConvexPoly(out, np.rint(corners).astype(np.int32), 1)
+        return out > 0
+
     def _hole_src(self, o, i):
-        """原位置的洞（还没改形状）：空区时间扩展 hole_t = N 时取第 i−N…i+N 帧的并集（快动作时重绘范围不跟着每帧乱跳）。"""
+        """原位置的洞（还没改形状）：空区时间扩展 hole_t = N 时取第 i−N…i+N 帧的并集（快动作时重绘范围不跟着每帧乱跳）。原时间（hmask）。"""
         t = int(o.get("hole_t") or 0)
-        b = self.mask(o["id"], i)
+        b = self.hmask(o["id"], i)
         if t <= 0:
             return b
         b = b.copy()
         for j in range(max(0, i - t), min(self.n - 1, i + t) + 1):
             if j != i:
-                b |= self.mask(o["id"], j)
+                b |= self.hmask(o["id"], j)
         return b
 
     def _hole_grow(self, o, m):
@@ -554,15 +638,15 @@ class _Layout:
         """就地（全分辨率）：空区涂灰 128（空就是空），再把图层从后往前贴回（移动过的按变换贴到新位置）。"""
         comp_i[empty] = 128
         h, w = self.h, self.w
-        for o in self.shown:
+        for o in self.shown if i not in self.kept else ():   # 保持原视频的帧：不贴图层
             src = self.core_i(o["id"], i)
             if not src.any():
                 continue
             a = cv2.GaussianBlur(src.astype(np.float32), (5, 5), 0)
-            rgb = self.frame(i)
+            rgb = self.rgb(o, i)
             if o in self.moved:
                 a = cv2.warpAffine(a, self.Ms[o["id"]], (w, h))
-                rgb = cv2.warpAffine(self.frame(i), self.Ms[o["id"]], (w, h))
+                rgb = cv2.warpAffine(rgb, self.Ms[o["id"]], (w, h))
             a = a[..., None]
             comp_i[:] = (comp_i * (1 - a) + rgb * a).clip(0, 255).astype(np.uint8)
         return comp_i
@@ -575,7 +659,7 @@ class _Layout:
         Tm = np.array([[1, 0, -x], [0, 1, -y], [0, 0, 1]], np.float64)
         cov = np.zeros((fh, fw), bool)
         cov_moved = np.zeros((fh, fw), bool)
-        for o in self.shown:
+        for o in self.shown if i not in self.kept else ():
             src = self.core_i(o["id"], i)
             if not src.any():
                 continue
@@ -584,7 +668,7 @@ class _Layout:
                 M[:2] = self.project.layer_matrix(o) if hasattr(self.project, "layer_matrix") else layer_matrix(o)
             A = (Tm @ M)[:2].astype(np.float32)
             a = cv2.warpAffine(cv2.GaussianBlur(src.astype(np.float32), (5, 5), 0), A, (fw, fh))
-            rgb = cv2.warpAffine(self.frame(i), A, (fw, fh))
+            rgb = cv2.warpAffine(self.rgb(o, i), A, (fw, fh))
             canvas[:] = (canvas * (1 - a[..., None]) + rgb * a[..., None]).clip(0, 255).astype(np.uint8)
             cov |= a > 0.5
             if o in self.moved:
@@ -725,7 +809,7 @@ def zone_overlay_map(project, i, sig, lock=None):
             if cr:                                       # 裁切黑边：黑边那几行也算原片外（和 frame_one 一样）
                 outside[:max(0, round(cr[0] * L.s) - y)] = True
                 outside[max(0, round(cr[1] * L.s) - y):] = True
-            for o in L.moved:                            # 移到原片外的人 = 本体（不是空区）
+            for o in L.moved if k not in L.kept else ():   # 移到原片外的人 = 本体（不是空区）
                 m = L.cmask(o["id"], k)
                 if m.any():
                     A = (np.array([[1, 0, -x], [0, 1, -y], [0, 0, 1]], np.float64)

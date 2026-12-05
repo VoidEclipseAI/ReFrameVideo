@@ -20,7 +20,7 @@
     const it = curImg();
     return !!it && isStill(it) && !!it.base_upload;
   };
-  const NO_LAYER_GROUPS = ["layers", "mask", "transform", "frame"];
+  const NO_LAYER_GROUPS = ["layers", "mask", "transform", "time", "frame"];
   const groupLocked = (g) => (resultsMode() && g !== "gen" && g !== "export") || (noLayers() && NO_LAYER_GROUPS.includes(g));   // 导出在结果页也能用
   window.uiResultsMode = function () {
     const nl = !resultsMode() && noLayers();

@@ -15,11 +15,11 @@ function frameReady(vid, i) {
   let complete = ready(S.cache[vid][i]);
   if (S.compare) return complete;
   // Do not short-circuit: request every resource for this frame together.
-  for (const o0 of objs()) {
+  for (const o0 of vsegKept(i) ? [] : objs()) {                    // 视频分段「保持原视频」的帧：只显示原视频，不等图层
     const o = effObj(o0);                                          // 首帧 / 尾帧：蒙版字段用这张图的单图覆盖值
     if (!(o.visible || S.bgVisible)) continue;
     if (!ready(ghostFrames(o)[i])) complete = false;
-    if (S.bgVisible && isHole(o) && !ready(holeSamFrames(o)[i])) complete = false;
+    if (S.bgVisible && isHole(o) && (!ready(ghostFrames(o, true)[i]) || !ready(holeSamFrames(o)[i]))) complete = false;
   }
   if (S.tint && !S.refine && !ready(overlayFrame(i))) complete = false;
   // Playback must obey the same atomic frame rule as stepping.
@@ -50,7 +50,8 @@ function draw() {
     if (cvb.width !== im.naturalWidth || cvb.height !== im.naturalHeight) { cvb.width = im.naturalWidth; cvb.height = im.naturalHeight; }
     if (cvb._image !== im) { cvb.getContext("2d").drawImage(im, 0, 0); cvb._image = im; }
   }
-  cvb.style.visibility = (bg || pcv) ? "visible" : "hidden";     // 隐藏背景：只剩抠出来的主体，底下是透明棋盘格（缓存帧本身就是整帧，照样要显示）
+  const kept = vsegKept(S.fi);                                     // 视频分段「保持原视频」的帧：只显示原视频（编辑都不生效）
+  cvb.style.visibility = (bg || pcv || kept) ? "visible" : "hidden";     // 隐藏背景：只剩抠出来的主体，底下是透明棋盘格（缓存帧本身就是整帧，照样要显示）
   const r = stageRect();
   const box = { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" };
   const crop = getFrame().crop, ck = r.h / S.d.h;                 // 裁切黑边：黑边那几行整个不显示（原画面、图层、叠加层、修图都看不到）
@@ -67,7 +68,7 @@ function draw() {
   fc.hidden = S.compare;
   Object.assign(fc.style, { left: vv.x + fr.x * vv.z + "px", top: vv.y + fr.y * vv.z + "px",
                             width: fr.w * vv.z + "px", height: fr.h * vv.z + "px" });
-  $("#bgChecker").hidden = bg || pcv;
+  $("#bgChecker").hidden = bg || pcv || kept;
   $("#ov").hidden = S.compare || !S.tint || !!S.refine || pcv;
   Object.assign($("#zoneCv").style, { left: vv.x + fr.x * vv.z + "px", top: vv.y + fr.y * vv.z + "px",   // 叠加层按画幅大小（扩图区也标）
                                        width: fr.w * vv.z + "px", height: fr.h * vv.z + "px" });
@@ -251,8 +252,9 @@ function drawLayers() {
   box.hidden = S.compare;
   const k = r.w / S.d.w;
   // 调整抠图时所有图层回到原位、不挖洞：只看这一帧原画面 + 正在改的抠图，清楚看到抠进了什么；保存 / 退出后恢复
-  const list = S.refine ? [] : layersFrontToBack().slice().reverse().map(effObj).filter(o=>layerVisible(o));   // 从后往前画
-  const holes = S.bgVisible && !S.refine ? objs().map(effObj).filter(isHole) : [];
+  const kept = vsegKept(S.fi);                                     // 视频分段「保持原视频」的帧：不画图层、不挖洞
+  const list = S.refine || kept ? [] : layersFrontToBack().slice().reverse().map(effObj).filter(o=>layerVisible(o));   // 从后往前画
+  const holes = S.bgVisible && !S.refine && !kept ? objs().map(effObj).filter(isHole) : [];
 
   const ids = new Set([...list.map((o) => o.id), "holes"]);
   [...box.children].forEach((el) => ids.has(el.dataset.id) || el.remove());
@@ -322,8 +324,8 @@ const holeTmp = document.createElement("canvas");
 let checkerPat = null;
 // 挖空使用 SAM 与当前柔边的并集，覆盖强度必须为 100%。
 // 负外扩只收缩前景，不能让已识别的原主体从背景重新露出来。
-function holeSamFrames(o) {
-  return ghostFrames({ ...o, edge: "sam", grow: Math.max(0, o.grow ?? 0) });
+function holeSamFrames(o) {                                          // 原位置：按原视频的时间（调速过的本体在别的帧）
+  return ghostFrames({ ...o, edge: "sam", grow: Math.max(0, o.grow ?? 0) }, true);
 }
 const opaqueHoleCache = new WeakMap();
 function opaqueHole(im, sam) {
@@ -342,8 +344,8 @@ function opaqueHole(im, sam) {
 }
 function drawHoles(cv, holes) {
   // 新遮罩尚未到达时保留上一张洞图，不先清空而短暂露出原人物。
-  if (holes.some(o => !ready(ghostFrames(o)[S.fi]) || !ready(holeSamFrames(o)[S.fi]))) return;
-  const first = holes.map((o) => ghostFrames(o)[S.fi]).find((im) => im && im.naturalWidth);
+  if (holes.some(o => !ready(ghostFrames(o, true)[S.fi]) || !ready(holeSamFrames(o)[S.fi]))) return;
+  const first = holes.map((o) => ghostFrames(o, true)[S.fi]).find((im) => im && im.naturalWidth);
   const W = first ? first.naturalWidth : 960, H = first ? first.naturalHeight : Math.round(960 * S.d.h / S.d.w);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; holeTmp.width = W; holeTmp.height = H; }
   const ctx = cv.getContext("2d");
@@ -359,7 +361,7 @@ function drawHoles(cv, holes) {
   }
   const tc = holeTmp.getContext("2d");
   for (const o of holes) {
-    const im = ghostFrames(o)[S.fi];
+    const im = ghostFrames(o, true)[S.fi];
     if (!im || !im.naturalWidth) continue;
     tc.globalCompositeOperation = "source-over";
     tc.clearRect(0, 0, W, H);
@@ -423,7 +425,7 @@ const anyLifted = () => {
   if (!S.d) return false;
   const f = getFrame();
   return f.x !== 0 || f.y !== 0 || f.w !== S.d.w || f.h !== S.d.h ||
-    objs().some((o) => isHole(o) || extList(o).some((m) => extOn(m)));
+    objs().some((o) => isHole(o) || ((layerSrc(o) || isDup(o)) && layerVisible(o)) || extList(o).some((m) => extOn(m)));   // 导入的素材 / 复制的图层本身就是改动
 };
 // 蒙版视图（A）：选中图层这一帧的蒙版（和生成用的同一份：清理、收缩 / 扩展、手动修改都算上），黑底白色，摆在原视频位置
 const mvTmp = document.createElement("canvas");
@@ -582,10 +584,10 @@ function drawGizmo() {
   const pts = (ps) => ps.map((p) => `${p[0] * k},${p[1] * k}`).join(" ");
   let html = "";
   const h = S.hover && !S.sel.has(S.hover) ? obj(S.hover) : null;
-  if (h && h.visible && (S.fi ?? S.i) >= h.start && (S.fi ?? S.i) <= h.end) html += `<polygon class="hoverbox" points="${pts(polygon(h, (S.fi ?? S.i)))}"/>`;
-  const sel = selected().filter((o) => o.visible && (S.fi ?? S.i) >= o.start && (S.fi ?? S.i) <= o.end);
+  if (h && h.visible && bodyOn(h, S.fi ?? S.i)) html += `<polygon class="hoverbox" points="${pts(polygon(h, (S.fi ?? S.i)))}"/>`;
+  const sel = selected().filter((o) => o.visible && bodyOn(o, S.fi ?? S.i));        // 调速过的：按这一帧显示的原视频帧
   for (const o of sel) html += `<polygon class="box ${o.locked ? "locked" : ""}" points="${pts(polygon(o, (S.fi ?? S.i)))}"/>`;
-  for (const o of selected().filter((o) => o.shape && !o.off && (S.fi ?? S.i) >= o.start && (S.fi ?? S.i) <= o.end))   // 选中的固定蒙版（本来隐藏）：画出轮廓，方便找到它
+  for (const o of selected().filter((o) => o.shape && !o.motion && !o.off && (S.fi ?? S.i) >= o.start && (S.fi ?? S.i) <= o.end))   // 选中的固定蒙版（本来隐藏）：画出轮廓，方便找到它
     html += `<polygon class="box locked" points="${pts(polygon(o, (S.fi ?? S.i)))}"/>`;
   if (sel.length === 1 && !sel[0].locked) {
     const o = sel[0], b = frameBox(o, (S.fi ?? S.i));
@@ -628,6 +630,7 @@ function drawGizmo() {
     }
     }
   }
+  if (typeof motionSvg === "function") html += motionSvg(k);       // 运动蒙版：这一帧的框、路径、关键帧点
   if (pickOn()) html += pickSvg(k);                                   // 点选识别的点
   g.innerHTML = html;
 }

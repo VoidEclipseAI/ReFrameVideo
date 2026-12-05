@@ -295,6 +295,9 @@ body.cmp-side #ov, body.cmp-side #zoneCv, body.cmp-side #zoneLegend { display: n
 #objBars .bh { position: absolute; top: -3px; bottom: -3px; width: 8px; background: #fff; border: 1px solid #333; border-radius: 2px; cursor: ew-resize; }
 #objBars .bh[data-e="start"] { left: -4px; }
 #objBars .bh[data-e="end"] { right: -4px; }
+#objBars .rtbar .seg { cursor: grab; }                 /* 普通图层：拖色条 = 延迟 / 提前 */
+#objBars .rtbar .bh { opacity: 0; }
+#objBars .rtbar.sel .bh, #objBars .rtbar:hover .bh { opacity: 1; }
 /* 蒙版类的色条（空区蒙版 / 背景预填 / 保护蒙版 / 向外延伸 / 主体保护蒙版）：仍是图层自己的颜色，加斜纹区分 */
 #objBars .shapebar .seg { background-image: repeating-linear-gradient(45deg, rgba(0,0,0,.38) 0 3px, transparent 3px 7px) !important; }   /* 行内 background 简写会把它清掉 */
 .thumb.grid { background: repeating-conic-gradient(#cdcdcd 0 25%, #969696 0 50%) 0 0 / 10px 10px; }
@@ -325,3 +328,16 @@ body.img-cmp #imgBox { cursor: col-resize; }
 #objBars .seg { overflow: visible; }
 #objBars .bar-nm { position: absolute; left: 5px; right: 5px; top: 0; height: 12px; line-height: 12px; font-size: 9.5px; color: #fff;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; text-shadow: 0 0 2px rgba(0,0,0,.8); }
+
+/* 运动蒙版（07g-motion.js）：画面上这一帧的框、运动路径、关键帧点；时间轴色条上的关键帧 ◆ */
+#gizmo .mbox { fill: rgba(255,154,60,.12); stroke: #ff9a3c; stroke-width: 1.5; cursor: move; }
+#gizmo .mbox.key { stroke-width: 2.2; }
+#gizmo .mbox.out { stroke-dasharray: 5 4; fill: rgba(255,154,60,.05); }
+#gizmo .mbox.off { opacity: .45; }
+#gizmo .mh { stroke: #ff9a3c; }
+#gizmo .mpath { fill: none; stroke: #ff9a3c; stroke-width: 1.4; stroke-dasharray: 5 4; opacity: .85; pointer-events: none; }
+#gizmo .mkey { fill: #fff; stroke: #ff9a3c; stroke-width: 2; cursor: pointer; }
+#gizmo .mkey.on { fill: #ff9a3c; }
+#objBars .mk { position: absolute; top: 1px; width: 9px; height: 9px; margin-left: -5px; background: #fff; border: 1px solid #333; transform: rotate(45deg); cursor: ew-resize; z-index: 1; }
+#objBars .mk.eased { background: #ffc07a; }
+#objBars .rtcut { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -2px; background: #fff; border: 1px solid #333; cursor: ew-resize; z-index: 1; }   /* 分段变速的切点 */

@@ -184,7 +184,7 @@ def build(p, engine, opts, log):
         frames = frames[:, cr[0]:cr[1]]
     n, h, w = frames.shape[:3]
     fg = np.zeros((n, h, w), bool)
-    objs = [o for o in p.objects_in(vid) if not o.get("prefill") and not o.get("protect")]   # 背景预填 / 保护蒙版不是物体
+    objs = [o for o in p.objects_in(vid) if not o.get("prefill") and not o.get("protect") and not p.src_of(o)]   # 背景预填 / 保护蒙版不是物体；导入素材原片里没有
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1))
     selected = opts.get("objects")
     if selected is not None:

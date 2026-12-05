@@ -27,11 +27,11 @@ function renderLayers() {
       ${o.shape ? T`<span class="ic eye ${o.off ? "off" : ""}" role="button" title="启用 / 停用这个蒙版（H）">${IC(o.off ? "eye-off" : "eye")}</span>`
         : T`<span class="ic eye ${o.visible ? "" : "off"}" role="button" title="显示 / 隐藏（H）">${IC(o.visible ? "eye" : "eye-off")}</span>`}
       <span class="ic lock ${o.locked ? "" : "off"}" role="button" title="${o.locked ? T("已锁定（点一下解锁）") : T("锁定")}">${IC(o.locked ? "lock" : "unlock")}</span>
-      ${o.prefill ? T('<span class="thumb grid prefill" title="背景预填：范围里的空区生成时用背景图填，不涂灰"></span>') : o.protect ? T('<span class="thumb grid protect" title="保护蒙版：画出来的地方一律不重绘，保留原样"></span>') : o.shape ? T('<span class="thumb grid" title="空区蒙版：画出来的地方当空区，生成时重绘"></span>') : `<span class="thumb"><img src="${layerThumb(o)}" alt=""></span>`}
+      ${o.prefill ? T('<span class="thumb grid prefill" title="背景预填：范围里的空区生成时用背景图填，不涂灰"></span>') : o.protect ? T('<span class="thumb grid protect" title="保护蒙版：画出来的地方一律不重绘，保留原样"></span>') : o.motion ? T('<span class="thumb grid" title="运动蒙版：沿关键帧移动的框，生成时框里照物体描述画"></span>') : o.shape ? T('<span class="thumb grid" title="空区蒙版：画出来的地方当空区，生成时重绘"></span>') : `<span class="thumb"><img src="${layerThumb(o)}" alt=""></span>`}
       <div class="meta">
         <div class="nm" title="${esc(o.name)}（双击改名）">${esc(o.name)}</div>
-        <div class="rg"><span class="sw" style="background:${o.color}"></span>${o.shape ? frIn(o.start, o.end) : T`<span title="出现的帧">${o.start}–${o.end}</span>`}
-          ${isIdentity(o.tf) ? "" : T`<span class="flag" title="已移动 / 缩放 / 翻转">${IC("move")}</span>`}${o.alpha || o.shape ? "" : T`<span class="flag warn" title="没有柔边，只有 硬边">${IC("scan")}</span>`}</div>
+        <div class="rg"><span class="sw" style="background:${o.color}"></span>${o.shape && !o.motion ? frIn(o.start, o.end) : T`<span title="出现的帧">${(bodySpan(o) || ["–", "–"]).join("–")}</span>`}
+          ${isIdentity(o.tf) ? "" : T`<span class="flag" title="已移动 / 缩放 / 翻转">${IC("move")}</span>`}${o.retime ? T`<span class="flag" title="已调速">${IC("clock")}</span>` : ""}${o.dup ? T`<span class="flag" title="复制的图层：原位置不留空区">${IC("copy")}</span>` : ""}${o.alpha || o.shape ? "" : T`<span class="flag warn" title="没有柔边，只有 硬边">${IC("scan")}</span>`}</div>
       </div>
       ${!o.shape && !o.parent_id ? T`<button type="button" class="ic part-add" data-parent="${o.id}" title="添加主体扩绘区 / 主体抠图拆分" aria-label="添加">${IC("plus")}</button>` : ""}
       <span class="ic more" role="button" title="更多操作">${IC("more")}</span>
@@ -40,15 +40,17 @@ function renderLayers() {
     (!S.d ? "" : T`<div class="layer bg ${S.bgVisible ? "" : "hidden"}"><span class="ic eye bgeye ${S.bgVisible ? "" : "off"}" role="button" title="显示 / 隐藏背景">${IC(S.bgVisible ? "eye" : "eye-off")}</span><span class="ic lock bglock" title="背景固定不动">${IC("lock")}</span>
       <span class="thumb"><img src="${S.d ? `/api/p/${S.pid}/bgthumb/${S.d.current}.png?n=${objs().length}&r=${rev()}` : ""}" alt=""></span>
       <div class="meta"><div class="nm" title="原视频里所有图层以外的部分">背景</div><div class="rg">原视频</div></div></div>`);
-  $("#objBars").innerHTML = list.map((o) =>
-    T`<div class="bar ${S.sel.has(o.id) ? "sel" : ""} ${o.shape ? "shapebar" : ""}" data-oid="${o.id}" title="${esc(o.name)}${uiLanguage === "en" ? `: frames ${o.start}–${o.end}` : `：第 ${o.start}–${o.end} 帧`}"><div class="seg" style="left:${fx(o.start)}%;width:${Math.max(fx(o.end) - fx(o.start), 0.5)}%;background:${o.color}"><span class="bar-nm">${esc(o.name)}</span>` +
-    (o.shape ? T`<i class="bh" data-e="start" title="拖动：${shapeKind(o)}从第几帧开始"></i><i class="bh" data-e="end" title="拖动：${shapeKind(o)}到第几帧结束"></i>` : "") + `</div></div>` +
+  $("#objBars").innerHTML = list.map((o) => { const [bs, be] = bodySpan(o) || [o.start, o.start - 1];   // 调速过的：色条是调速后出现的帧
+    return T`<div class="bar ${S.sel.has(o.id) ? "sel" : ""} ${o.shape ? "shapebar" : ""} ${canRetime(o) ? "rtbar" : ""}" data-oid="${o.id}" title="${esc(o.name)}${uiLanguage === "en" ? `: frames ${bs}–${be}` : `：第 ${bs}–${be} 帧`}"><div class="seg" style="left:${fx(bs)}%;width:${Math.max(fx(be) - fx(bs), 0.5)}%;background:${o.color}"><span class="bar-nm">${esc(o.name)}</span>` +
+    (o.shape && !o.motion ? T`<i class="bh" data-e="start" title="拖动：${shapeKind(o)}从第几帧开始"></i><i class="bh" data-e="end" title="拖动：${shapeKind(o)}到第几帧结束"></i>` : "") +
+    (canRetime(o) && bodySpan(o) ? T('<i class="bh" data-rt="1" data-e="start" title="拖动：截取，去掉开头（留下的帧位置不变）"></i><i class="bh" data-rt="1" data-e="end" title="拖动：截取，去掉结尾"></i>') : "") + `</div>` +   // 普通图层：拖中间 = 延迟 / 提前，拖两端 = 截取（07h-retime.js）
+    (o.motion && typeof motionBarKeys === "function" ? motionBarKeys(o) : "") + (typeof rtCutMarks === "function" ? rtCutMarks(o) : "") + `</div>` +   // 分段变速的切点   // 运动蒙版：色条上是关键帧 ◆，帧范围跟着关键帧
     (o.shape ? "" : extsOf(o).map((m) => { const s = m.start ?? 0, e = m.end ?? S.d.n - 1;      // 跟随蒙版的色条：两头可拖改帧范围
       return T`<div class="bar shapebar extbar ${extSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-ext="${m.id}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
         T('<i class="bh" data-e="start" title="拖动：跟随蒙版从第几帧开始"></i><i class="bh" data-e="end" title="拖动：跟随蒙版到第几帧结束"></i></div></div>'); }).join("") +
       (o.keep_masks || []).map((m) => { const s = m.start ?? 0, e = m.end ?? S.d.n - 1;      // 主体局部保留的色条
         return T`<div class="bar shapebar extbar ${keepSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-keep="${esc(m.id)}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
-          T('<i class="bh" data-e="start" title="拖动：主体局部保留从第几帧开始"></i><i class="bh" data-e="end" title="拖动：主体局部保留到第几帧结束"></i></div></div>'); }).join(""))
+          T('<i class="bh" data-e="start" title="拖动：主体局部保留从第几帧开始"></i><i class="bh" data-e="end" title="拖动：主体局部保留到第几帧结束"></i></div></div>'); }).join("")); }
   ).join("");
   renderProps();
 }
@@ -213,7 +215,7 @@ $("#mergeLayerBtn").onclick = () => {
 const ringText = (v) => (+v > 0 ? T`往外 ${+v} px` : +v < 0 ? T`往里 ${-v} px` : T("关"));
 // 图层缩略图（图层行、蒙版 / 变换面板标题右边共用）
 const layerThumb = (o) => `/api/p/${S.pid}/thumb/${o.id}.png?a=${o.alpha || ""}&e=${o.edge || "sam"}&g=${o.grow ?? 0}&r=${rev()}&m=${Object.values(o.medits || {}).reduce((a, b) => a + b, 0)}`;
-const shapeKind = (o) => (o.prefill ? T("背景预填") : o.protect ? T("保护蒙版") : T("空区蒙版"));
+const shapeKind = (o) => (o.motion ? T("运动蒙版") : o.prefill ? T("背景预填") : o.protect ? T("保护蒙版") : T("空区蒙版"));
 const IMG_LAYER_FIELDS = ["edge", "grow", "box_ext", "ext_masks", "hole_rect", "box_redraw", "edge_fill", "hole_dilate", "hole_t", "ring_redraw"];
 // 复制 / 粘贴 / 重置用的两组字段：蒙版（哪里重绘）和抠图（抠出来的样子）。主体扩绘区（ext_masks）跟着主体框，不复制
 const MASK_FIELDS = ["hole_rect", "hole_dilate", "hole_t", "ring_redraw", "box_redraw", "edge_fill", "hole_prefill"];
@@ -299,7 +301,8 @@ function renderProps() {
       for (const [id, k, d] of [["#shapeStart", "start", 0], ["#shapeEnd", "end", S.d.n - 1]])
         if (document.activeElement !== $(id)) { $(id).max = S.d.n - 1; $(id).value = o[k] ?? d; }
       $("#shapeOn").checked = !o.off;
-    } }
+    }
+    if (typeof renderMotionPanel === "function") renderMotionPanel(o); }
   const tf = o ? o.tf : { x: 0, y: 0, sx: 1, sy: 1, rot: 0 };
   const bw = o ? o.bbox[2] - o.bbox[0] : 0, bh = o ? o.bbox[3] - o.bbox[1] : 0;   // 图层整段外框（原视频像素）
   const vals = { x: tf.x, y: tf.y, w: Math.abs(tf.sx) * 100, h: Math.abs(tf.sy) * 100, rot: tf.rot,
@@ -348,6 +351,8 @@ function renderProps() {
     $(`#${kind}Copy`).disabled = $(`#${kind}Reset`).disabled = os.length !== 1 || !!os[0].shape;
   }
   loadMaskStats(o);
+  if (typeof renderTimePanel === "function") renderTimePanel();   // 「时间」面板（07h-retime.js）
+  if (typeof renderVseg === "function") renderVseg();             // 「时间」面板的视频分段（07i-vseg.js）
 }
 // 重绘范围：这个图层造成的空区在哪些帧、占原视频多少（服务端估算，改了设置 0.6 秒后重算）
 let statsTimer = 0, statsSig = "";
@@ -657,7 +662,9 @@ $("#opacity").onpointerdown = () => { const o = selected()[0]; if (o) S.dragBefo
 // ---------- 撤销 / 重做 ----------
 const snap = (o) => JSON.parse(JSON.stringify({ id: o.id, name: o.name, tf: o.tf, z: o.z, opacity: o.opacity, visible: o.visible, locked: o.locked, edge: o.edge || "sam", grow: o.grow ?? 0, box_ext: o.box_ext || null, ext_masks: o.ext_masks || null, keep_masks: o.keep_masks || null,
   hole_rect: +(o.hole_rect || 0), hole_dilate: +(o.hole_dilate || 0), hole_t: +(o.hole_t || 0), ring_redraw: +(o.ring_redraw || 0), box_redraw: o.box_redraw || null, edge_fill: o.edge_fill || null, off: o.off || null, face_protect: o.face_protect || null,
-  fill_holes: +(o.fill_holes || 0), despeckle: +(o.despeckle || 0), smooth_t: +(o.smooth_t || 0), hole_prefill: o.hole_prefill || null }));
+  fill_holes: +(o.fill_holes || 0), despeckle: +(o.despeckle || 0), smooth_t: +(o.smooth_t || 0), hole_prefill: o.hole_prefill || null,
+  ...(o.motion ? { track: o.track || [], desc: o.desc || "" } : {}),   // 运动蒙版：关键帧和物体描述也能撤销
+  ...(canRetime(o) ? { retime: o.retime || null } : {}) }));          // 图层调速（07h-retime.js）
 function commit(os, fn, label, before = null) {   // 改图层：记录改之前的状态 → 改 → 存到服务器
   before = before || os.map(snap);
   os.forEach(fn);
@@ -673,8 +680,8 @@ function restore(states, label) {
   persist(states, label);
   afterChange();
 }
-function undo() { const e = S.undo.pop(); if (!e) return; S.redo.push(e); e.frame ? applyFrame(e.before) : restore(e.before, "撤销：" + e.label); setLog(T("撤销：") + e.label); }
-function redo() { const e = S.redo.pop(); if (!e) return; S.undo.push(e); e.frame ? applyFrame(e.after) : restore(e.after, "重做：" + e.label); setLog(T("重做：") + e.label); }
+function undo() { const e = S.undo.pop(); if (!e) return; S.redo.push(e); e.frame ? applyFrame(e.before) : e.vseg ? applyVseg(e.before) : restore(e.before, "撤销：" + e.label); setLog(T("撤销：") + e.label); }   // e.vseg：视频分段（07i-vseg.js）
+function redo() { const e = S.redo.pop(); if (!e) return; S.undo.push(e); e.frame ? applyFrame(e.after) : e.vseg ? applyVseg(e.after) : restore(e.after, "重做：" + e.label); setLog(T("重做：") + e.label); }
 // 每个批次固定项目 ID；单条写入队列防止旧请求晚到覆盖新参数。
 const layerSaves = new Map();
 let saveRunning = null, saveTimer = null;
@@ -699,6 +706,10 @@ function flushLayerSaves() {
       try {
         await api(`/api/p/${pid}/layers`, { json: { layers: Object.values(batch), label: labels.join("、") } });
         q.saved = revision;
+        if (Object.values(batch).some((s) => "track" in s) && pid === S.pid && q.revision === revision) {   // 运动蒙版：服务端按关键帧换了遮罩（新 mask id、外框），本地重新取一次
+          const d = await api(`/api/p/${pid}`);
+          if (pid === S.pid && q.revision === revision) { setProject(d, true); renderLayers(); }
+        }
         if (pid === S.pid && q.revision === revision) {
           S.zoneGen = (S.zoneGen || 0) + 1;
           zoneDecoded.clear();
@@ -719,6 +730,7 @@ function layerPreviewPending() {
   return q && q.saved !== q.revision ? (q.error ? T("保存失败，预览尚未同步") : T("正在更新预览…")) : "";
 }
 function afterChange() {
+  if (typeof motionSync === "function") for (const o of objs()) motionSync(o);   // 运动蒙版：撤销 / 改关键帧后帧范围跟着关键帧
   $("#undoBtn").disabled = !S.undo.length;
   $("#redoBtn").disabled = !S.redo.length;
   renderLayers();
@@ -942,7 +954,7 @@ for (const panel of ["#maskPanel", "#mattePanel"]) $(panel).addEventListener("cl
 // 点时间轴上的图层条 = 选中这个图层（主体扩绘区 / 主体局部保留的条：选中它的主体并让它成为正在编辑的那个；不在帧范围里就跳过去）
 $("#objBars").addEventListener("click", (e) => {
   const bar = e.target.closest(".bar");
-  if (!bar || e.target.closest(".bh") || !S.d) return;
+  if (!bar || e.target.closest(".bh, .mk") || !S.d) return;
   const o = obj(bar.dataset.oid);
   if (!o) return;
   const kid = bar.dataset.keep, mid = bar.dataset.ext;
@@ -975,7 +987,7 @@ $("#objBars").addEventListener("click", (e) => {
 // 空区蒙版只作用在一段帧上：拖时间轴上它那条色条的两端，松手存（服务端按新帧范围重建这个图层）
 $("#objBars").addEventListener("mousedown", (e) => {
   const h = e.target.closest(".bh"), bar = e.target.closest(".bar");
-  if (!h || !bar || !S.d) return;
+  if (!h || !bar || !S.d || h.dataset.rt) return;                  // data-rt：普通图层的截取把手（07h-retime.js）
   e.preventDefault(); e.stopPropagation();
   const o = obj(bar.dataset.oid), seg = bar.querySelector(".seg"), r = bar.getBoundingClientRect(), mid = bar.dataset.ext;
   const kid = bar.dataset.keep;
@@ -1010,19 +1022,23 @@ $("#layerList").addEventListener("change", async (e) => {
   const v = (k) => Math.min(Math.max(Math.round(+row.querySelector(`input.fr[data-k="${k}"]`).value || 0), 0), S.d.n - 1);
   let s = v("start"), en = v("end");
   if (s > en) inp.dataset.k === "start" ? (en = s) : (s = en);
-  if (row.dataset.keep) return keepEdit(o, row.dataset.keep, (v) => ({ ...v, start: s, end: en }), T("改主体局部保留帧范围"));
-  if (mid) return editExt(o, mid, { start: s, end: en }, T("主体扩绘区帧范围"));
-  if (!o.shape || (s === o.start && en === o.end)) return renderLayers();
+  setMaskRange(o, { keep: row.dataset.keep, ext: mid }, s, en);
+});
+// 改一个蒙版的帧范围（图层行的数字框、「时间」组的蒙版帧范围共用）：ref.keep = 主体局部保留、ref.ext = 跟随蒙版、都没有 = 固定蒙版（服务端按新帧范围重建）
+async function setMaskRange(o, ref, s, en) {
+  if (ref.keep) return keepEdit(o, ref.keep, (v) => ({ ...v, start: s, end: en }), T("改主体局部保留帧范围"));
+  if (ref.ext) return editExt(o, ref.ext, { start: s, end: en }, T("主体扩绘区帧范围"));
+  if (!o.shape || o.motion || (s === o.start && en === o.end)) return renderLayers();
   try {
     setProject(await api(`/api/p/${S.pid}/shape_range`, { json: { oid: o.id, start: s, end: en } }), true);
     S.zoneGen = (S.zoneGen || 0) + 1; zoneDecoded.clear(); zoneImgs.clear(); zoneRetry.clear(); drawSoon();
     setLog(uiLanguage === "en" ? `${o.name} applies only to frames ${s}–${en}` : `${o.name}只作用在第 ${s}–${en} 帧`);
   } catch (err) { setLog(err.message, true); renderLayers(); }
-});
+}
 // 蒙版面板「手绘蒙版」：帧范围、启用（和图层行的帧范围数字框、眼睛同一套）
 async function setShapeRange() {
   const o = selected()[0];
-  if (!o || !o.shape) return;
+  if (!o || !o.shape || o.motion) return;
   const v = (id) => Math.min(Math.max(Math.round(+$(id).value || 0), 0), S.d.n - 1);
   let s = v("#shapeStart"), en = v("#shapeEnd");
   if (s > en) document.activeElement === $("#shapeEnd") ? (s = en) : (en = s);

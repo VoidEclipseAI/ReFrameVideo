@@ -365,6 +365,17 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
     rp = [m for m in f["main"] if m.get("replaced")]
     sil = " ".join(f"The grey person-shaped area on the {m['side'].replace(' side', '')} side is <Subject {m['sub']}>, who moves "
                    "exactly like that shape." for m in rp)
+    movers = [h for h in holes if h.get("move")]          # 运动蒙版（2026-11-26）：沿关键帧移动的灰框 = 一个会动的新东西，单独当主体写
+    holes = [h for h in holes if not h.get("move")]
+    mv = []
+    for h in movers:
+        subs += 1
+        mv.append((subs, h))
+        defs_s.append(f"<Subject {subs}> is {h['what']}, the one in the moving grey box of <Video 1> {h['where']}"
+                      + (f", {look}." if look != "as shown in <Video 1>" else "."))
+        ret_s.append(f"<Subject {subs}> (appears in [Shot 1]): partially_preserved - the same {h['what'].split(' ', 1)[-1]} throughout"
+                     + (f" {look}" if look != "as shown in <Video 1>" else "") + "; it stays inside the moving grey box of <Video 1> in every frame "
+                     "and moves naturally.")
     fills = [f"the grey area {h['where']} is {h['what']}" for h in holes]
     fill_s = (join(fills)[0].upper() + join(fills)[1:] + ".") if fills else ""
     ref_bg = f", matching <Subject {env}>" if env else ""
@@ -373,8 +384,10 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
     fix = f"Re-render {pasted} so {'its' if nm == 1 else 'their'} light, colour, edges and shadow fit the scene." if relight else ""
     kept = ("correct, but they were pasted in, so their light and colour may not match the scene yet" if relight
             else "correct and are kept as they are")
+    box = " ".join(f"Its moving grey box {h['where']} is where <Subject {n_}> is: <Subject {n_}> moves inside it, and the rest of the box is the "
+                   f"scene behind <Subject {n_}>." for n_, h in mv)
     vid = (f"<Video 1> is a rough composite of this exact shot: the people in it, their size, position and movement are already "
-           f"{kept}. Its flat grey areas are only missing pixels, not objects or people. {sil}").strip()
+           f"{kept}. Its flat grey areas are only missing pixels, not objects or people. {box} {sil}").replace("  ", " ").strip()
     defs = [vid]
     if "first" in pics:
         defs.append(f"<Picture {pics['first']}> is the first frame of [Shot 1], with the grey areas already filled in.")
@@ -395,12 +408,15 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
         span = ("begins from <Picture %d>" % pics["first"] if "first" in pics else "begins") + \
                (" and ends on <Picture %d>" % pics["last"] if "last" in pics else "")
     shot = f"A {camera} of {who}" if camera else f"A shot of {who}"
+    mvs = " ".join(f"<Subject {n_}> moves inside the moving grey box of <Video 1>, staying in it in every frame." for n_, h in mv)
+    mvd = " ".join(f"<Subject {n_}> moves naturally inside the moving grey box of <Video 1> in every frame, {h['where'].replace('that ', '')}, "
+                   f"casting a soft shadow on the ground; the rest of the box is the scene behind it." for n_, h in mv)
     only = (f"There {'is' if nm == 1 else 'are'} only {_repair_NUM[nm] if nm < len(_repair_NUM) else nm} {'person' if nm == 1 else 'people'} "
             "in the foreground." if nm else "")
     summary = (f"[{' + '.join(tags)}] {shot}, exactly as laid out in <Video 1>. The shot {span}. {'The' if relight else 'Only the'} "
                f"grey areas of <Video 1> are "
-               f"filled in{ref_bg}: {fill_s[0].lower() + fill_s[1:] if fill_s else 'they become the surrounding background.'} "
-               f"{only} {fix}").replace("  ", " ").strip()
+               f"filled in{ref_bg}: {fill_s[0].lower() + fill_s[1:] if fill_s else ('the moving grey box holds the moving subject and the rest of it becomes the surrounding background.' if mv else 'they become the surrounding background.')} "
+               f"{only} {mvs} {fix}").replace("  ", " ").strip()
 
     ret = ["<Video 1> (the shot itself): partially_preserved - every person, their size, position and movement stay exactly as in "
            "<Video 1>; its grey areas are filled in and anything pasted or mismatched is re-rendered to match the scene." if relight else
@@ -419,7 +435,7 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
     each = " ".join(f"<Subject {m['sub']}> stays where and as large as in <Video 1> in every frame, moving as in <Video 1>." for m in f["main"])
     nothing = ("The filled areas contain nothing else: no other person, no figure, no silhouette, no shadow, "
                "no out-of-focus shape in the foreground." if fills else "")   # 和测试 facts_prompt.fill_prompt 逐字一致
-    detailed = f"[Shot 1] {frames_} {each} {fill_s} {nothing} {fix}".replace("  ", " ").strip()
+    detailed = f"[Shot 1] {frames_} {each} {mvd} {fill_s} {nothing} {fix}".replace("  ", " ").strip()
 
     return "\n".join(["subject_definitions:", *defs, "", "summary:", summary, "", "retention_analysis:", *ret, "",
                       "detailed_description:", detailed, "", "overall_soundscape:", "N/A", "", "non_diegetic_music:", "N/A"])

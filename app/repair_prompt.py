@@ -6,6 +6,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from retime import RUNOUT_SUFFIX as _RUNOUT
+
 # 2026-11-05 用户定（repair-v4，试验 tests/补瑕疵按图层/）：空区按「哪个图层造成的」分块（人原位置的洞、边缘外扩那圈、
 # 扩大重绘范围的带；画框外 / 其余单独一块），每块单独问一次：左 = 粗剪这一帧（空区灰），右 = 选用的首帧 / 尾帧，
 # 两张图上只描这一块的边框，问右图里这块是什么。比旧的「首帧上提亮一块」准（47bd 男士右边那块终于答成树叶和天空），
@@ -78,7 +80,8 @@ def hole_regions(zone, keep=None, layout=None, rect=None, i=0):
         names = {o["id"]: o["name"] for o in layout.objs}
         for oid, m in layout.holes_by_layer(i).items():
             m = to_frame(m, rect, False) if m.shape != zone.shape else m
-            out.append((names.get(oid, oid), tidy(m & empty)))
+            base = oid[:-len(_RUNOUT)] if oid.endswith(_RUNOUT) else None   # 调速放完后的重绘框：「<图层名>#放完后」
+            out.append((names.get(base, base) + _RUNOUT if base else names.get(oid, oid), tidy(m & empty)))
         taken = np.zeros_like(empty)
         for _, m in out:
             taken |= m
@@ -121,6 +124,54 @@ def vl_engine(engine, model):
     return _VL(f"{getattr(base, 'name', '')}:{model}", lambda img, q, log, *a: base.describe(img, q, log, *a, model=model))
 
 
+def _side(x, W):
+    return "on the left" if x < W / 3 else "on the right" if x > 2 * W / 3 else "in the centre"
+
+
+def motion_holes(project, vid, log):
+    """运动蒙版（motionmask.py）：每个写了物体描述的 → 一条 {where, what, move: True}（where = 从哪边移到哪边），
+    和它们的图层名（补瑕疵分块时这些块不问 VL）。没写描述的照普通空区（会补成背景），日志提醒。"""
+    W = project.data["w"]
+    out, names = [], set()
+    for o in project.objects_in(vid or project.data["current"]):
+        if not o.get("motion") or o.get("off") or not o.get("track"):
+            continue
+        desc = " ".join(str(o.get("desc") or "").split()).strip().rstrip(".")
+        if not desc:
+            log(f"  运动蒙版「{o['name']}」没写物体描述：按普通空区补（会补成背景），要画东西请在蒙版面板里写一句英文描述")
+            continue
+        a, b = o["track"][0], o["track"][-1]
+        s, e = _side(a["x"], W), _side(b["x"], W)
+        where = f"that starts {s} of the frame" + (f" and moves {e.replace('on the ', 'to the ').replace('in the centre', 'to the centre')}" if e != s else "")
+        out.append(dict(where=where, what=desc if desc.lower().startswith(("a ", "an ", "the ")) else "a " + desc, move=True))
+        names.add(o["name"])
+        log(f"  运动蒙版「{o['name']}」：{desc}（{where}）")
+    return out, names
+
+
+def retime_holes(layout, log):
+    """图层调速放完后接着画（retime.py）：每个有放完后重绘框的图层 → 一条 {where, what, move: True}（主体 = 图层的识别词），
+    和那一块在补瑕疵分块里的名字（这块不问 VL：VL 只会答背景）。"""
+    from project import obj_word
+    out, names = [], set()
+    if layout is None:
+        return out, names
+    W = layout.project.data["w"]
+    for oid, (bb, t1) in getattr(layout, "runout", {}).items():
+        o = next(x for x in layout.objs if x["id"] == oid)
+        word = obj_word(o)
+        cx = (bb[0] + bb[2]) / 2                         # 框按图层变换摆到现在的位置后再说在哪边（移动过的副本不在原来那边）
+        box = layout._runout_box(oid, bb) if hasattr(layout, "_runout_box") else None
+        if box is not None and box.any():
+            xs = np.nonzero(box.any(0))[0]
+            cx = (xs[0] + xs[-1]) / 2 / box.shape[1] * W
+        where = f"that stays {_side(cx, W)} of the frame"
+        out.append(dict(where=where, what=word if word.lower().startswith(("a ", "an ", "the ")) else "the " + word, move=True))   # fill_prompt 会写「the same <词> throughout」
+        names.add(o["name"] + _RUNOUT)
+        log(f"  调速「{o['name']}」第 {t1} 帧起放完了：接着画同一个 {word}（{where}）")
+    return out, names
+
+
 def build(project, engine, work, zones, ends, has_bg, cards, keep, scene, log, composite, layout=None, rect=None, system=None, vid=None,
           vl=True, vl_model=None, relight=False):
     """vl=False（视频生成面板「空区分析」选了「不用」）：不问 VL，空区用通用补洞描述，其余照常。
@@ -132,6 +183,9 @@ def build(project, engine, work, zones, ends, has_bg, cards, keep, scene, log, c
                 keys=key_secs(project, ends))
     holes, answers = [], []
     camera = CAM_FALLBACK
+    movers, mover_names = motion_holes(project, vid, log)
+    rmovers, rnames = retime_holes(layout, log)
+    movers, mover_names = movers + rmovers, mover_names | rnames
     log('  提示词方案：补瑕疵 v4（空区按图层分块，每块对照粗剪和选用的参考帧问一次）')
     if ends and hasattr(engine, 'describe') and vl:
         engine = vl_engine(engine, vl_model)
@@ -149,6 +203,7 @@ def build(project, engine, work, zones, ends, has_bg, cards, keep, scene, log, c
         for k, (_, m) in enumerate(regs):
             mask[m] = 40 * (k + 1)
         Image.fromarray(mask).save(work / 'repair_mask.png')
+        regs = [(nm, m) for nm, m in regs if nm not in mover_names]   # 运动蒙版那块不问 VL（VL 只会答背景），用图层上写的物体描述
         for k, (name, m) in enumerate(regs):
             check_cancel()
             where = _where(m)
@@ -168,6 +223,7 @@ def build(project, engine, work, zones, ends, has_bg, cards, keep, scene, log, c
         log('  补瑕疵：空区分析已关闭，使用通用补洞描述')
     else:
         log('  补瑕疵：未选首尾帧或当前引擎不支持看图，使用通用补洞描述')
+    holes += movers
     data = dict(project.data, current=vid) if vid is not None else project.data
     prompt=_pf().fill_prompt(data,refs,holes,camera=camera,relight=relight)
     if (system or '').strip():

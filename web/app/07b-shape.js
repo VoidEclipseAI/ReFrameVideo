@@ -242,7 +242,7 @@ async function finishShape() {
   } catch (err) { setLog(err.message, true); }
 }
 // 选图形蒙版的画法：图层面板的「+」三种都列；蒙版面板「手绘蒙版」的按钮只列那一种
-function openShapeMenu(btn, kinds = ["bgswap", "hole", "prefill", "protect"]) {
+function openShapeMenu(btn, kinds = ["import", "bgswap", "motion", "hole", "prefill", "protect"]) {
   const m = $("#layerMenu"), r = btn.getBoundingClientRect();
   const tools = (kind) => Object.entries(SHAPE_TOOLS).map(([k, v]) => `<div data-shape="${k}" data-kind="${kind}">${v}</div>`).join("");
   const head = {
@@ -253,7 +253,9 @@ function openShapeMenu(btn, kinds = ["bgswap", "hole", "prefill", "protect"]) {
     repaint: T('<div class="note" title="圈出要改的地方：出候选时只重绘这块，其余像素不动">局部重绘</div>'),
   };
   const bgItem = T('<div data-bgswap title="主体以外的地方全部当空区，生成时整片重画背景；主体保持原样。时间轴上拖色条两端可以只换其中一段">替换背景</div>');
-  m.innerHTML = kinds.map((k) => k === "bgswap" ? bgItem : head[k] + tools(k)).join('<div class="sep"></div>');
+  const impItem = T('<div data-import title="外部的视频、图片序列或图片做成一个图层（原视频里没有它，不留空洞）">导入素材…</div>');
+  const mvItem = T('<div data-motion title="一个沿关键帧移动的框（空区）：往视频里加会动的东西。拖框加关键帧，蒙版面板写物体描述">运动蒙版</div>');
+  m.innerHTML = kinds.map((k) => k === "import" ? impItem : k === "bgswap" ? bgItem : k === "motion" ? mvItem : head[k] + tools(k)).join('<div class="sep"></div>');
   m.hidden = false;
   m.style.maxHeight = innerHeight - 16 + "px"; m.style.overflowY = "auto";   // 三组画法：放不下就往上翻，再不行就滚动
   const mh = m.offsetHeight;
@@ -266,6 +268,8 @@ function openShapeMenu(btn, kinds = ["bgswap", "hole", "prefill", "protect"]) {
   }
   m.onclick = (ev) => {
     if (ev.target.closest("[data-bgswap]")) { m.hidden = true; return addBgSwap(); }
+    if (ev.target.closest("[data-import]")) { m.hidden = true; return openImport(); }
+    if (ev.target.closest("[data-motion]")) { m.hidden = true; return addMotion(); }
     const b = ev.target.closest("[data-shape]");
     if (!b) return;
     m.hidden = true;
@@ -291,6 +295,7 @@ $("#msecShape .shape-new").addEventListener("click", (e) => {
   if (!b) return;
   e.stopPropagation();
   if (b.dataset.kind === "bgswap") return addBgSwap();
+  if (b.dataset.kind === "motion") return addMotion();
   openShapeMenu(b, [b.dataset.kind]);
 });
 $("#shapeBar").addEventListener("click", (e) => { const b = e.target.closest("[data-shape]"); if (b) setShapeTool(b.dataset.shape); });

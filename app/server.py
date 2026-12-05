@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import shutil
 import traceback
 import uuid
 import zlib
@@ -36,6 +37,8 @@ from engine import ComfyEngine, MockEngine, request_cancel
 import engine as ENG
 import images as IM
 import mentions as MN
+import motionmask as MM
+import retime as RT
 import refedit as RE
 import refgen as RG
 import refprompt as RP
@@ -43,6 +46,7 @@ import jobs
 import panorama as PANO
 import gallery as GAL
 import sequence as SEQ
+import importlayer as IMPORT
 from generate import run_op
 from regions import MASK_OPTS, frame_rect, layer_matrix, zone_overlay_map, cell_overlay_map, is_identity
 from plate import pano_extent, reframe
@@ -221,7 +225,7 @@ def start_job(fn, name=None, pid=None):
 
 # ---------- 项目 ----------
 
-API_VERSION = 263        # 前端会检查：服务端比页面旧时提示重启
+API_VERSION = 270       # 前端会检查：服务端比页面旧时提示重启
 
 
 @app.get("/api/info")
@@ -896,7 +900,7 @@ def zone_map(pid: str, i: int, g: str = "", mode: str = "pixels"):
     p = proj(pid)
     if not 0 <= i < p.data["n"]:
         raise HTTPException(404, "没有这一帧")
-    sig = IM.edit_sig(p) + str(p.data.get("trans"))   # 过渡宽度只影响视频分区，不进 edit_sig（不让参考图过期）
+    sig = IM.edit_sig(p) + str(p.data.get("trans")) + str(p.data.get("vseg"))   # 过渡宽度只影响视频分区，不进 edit_sig（不让参考图过期）
     with _zone_lock:
         z = cell_overlay_map(p, i, sig, _zone_lock) if mode == "cells" else zone_overlay_map(p, i, sig, _zone_lock)
     if z is None:
@@ -1354,9 +1358,10 @@ def image_sig(pid: str):
     以及合成会不会用上首帧 / 尾帧（anchors）。"""
     p = proj(pid)
     sig = IM.layer_sig(p)
-    return {"sig": sig, "fresh": {it["id"]: IM.sig_close(IM.pick_sig(it), sig) for it in IM.items(p) if it.get("sig")},
+    ss = {it["id"]: IM.still_sig(p, it) for it in IM.items(p)}   # 每张图按它自己那一帧（视频分段里保持原视频的帧只看画框）
+    return {"sig": sig, "fresh": {it["id"]: IM.sig_close(IM.pick_sig(it), ss[it["id"]]) for it in IM.items(p) if it.get("sig")},
             "stale_cands": {it["id"]: [c for c in it.get("cands", []) if c in (it.get("cand_sig") or {})
-                                       and not IM.sig_close(it["cand_sig"][c], sig)] for it in IM.items(p)},
+                                       and not IM.sig_close(it["cand_sig"][c], ss[it["id"]])] for it in IM.items(p)},
             "anchors": IM.anchors(p),
             # 首帧 / 尾帧的画面（base.png）是不是按现在的编辑取的：不是 = 界面上「刷新」按钮标出来
             "base_fresh": {it["id"]: it.get("base_key") == RE.base_key(p, it) for it in IM.items(p)
@@ -1453,19 +1458,41 @@ def list_projects():
 
 _PICK_SCRIPT = r"""
 import json
+import sys
 import tkinter as tk
 from tkinter import filedialog
+cfg = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
 root = tk.Tk()
 root.withdraw()
 root.attributes("-topmost", True)
 try:
-    path = filedialog.askopenfilename(parent=root, title="打开视频", filetypes=[
+    path = filedialog.askopenfilename(parent=root, title=cfg.get("title", "打开视频"), filetypes=[
+        *[tuple(t) for t in cfg.get("types", [])],
         ("视频文件", "*.mp4 *.mov *.mkv *.avi *.webm *.m4v *.mpeg *.mpg *.wmv *.ts"),
         ("所有文件", "*.*")])
     print(json.dumps({"path": path}, ensure_ascii=True))
 finally:
     root.destroy()
 """
+
+
+def _pick_file(request, cfg=None):
+    """在本机弹系统的选文件窗口，返回选的路径（取消 = 空）。Tk 放在独立进程的主线程里跑（在服务线程里建 / 销毁 Tk 会崩）。
+    只接受本页面发起的请求，别的网站唤不起本机窗口。"""
+    origin = request.headers.get("origin")
+    if (origin and origin != f"http://{request.headers.get('host', '')}") or request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(403, "只能从 ReFrameVideo 页面打开")
+    r = subprocess.run([sys.executable, "-c", _PICK_SCRIPT, json.dumps(cfg or {}, ensure_ascii=True)], capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode:
+        raise HTTPException(500, "无法打开文件窗口，请手动输入路径")
+    return json.loads(r.stdout.decode("utf-8", "replace"))
+
+
+@app.post("/api/local/layer-picker")
+def layer_picker(request: Request):
+    """导入素材：选视频、图片序列里的任意一张、或单张图。"""
+    return _pick_file(request, {"title": "导入素材", "types": [["素材（视频 / 图片）", "*.mov *.webm *.mp4 *.mkv *.avi *.m4v *.gif *.png *.webp *.tif *.tiff *.jpg *.jpeg *.bmp *.exr"]]})
 
 
 @app.post("/api/local/video-picker")
@@ -1624,12 +1651,16 @@ def overlay(pid: str, vid: str, i: int, lift: str = "", tint: int = 0, sel: str 
     k = p.pw() / p.data["w"]                                        # 预览分辨率 / 原画面
     S = np.diag([k, k, 1.0])
     for o in p.objects_in(vid):
-        if o.get("prefill") or o.get("protect") or not (o["start"] <= i <= o["end"]):
+        if o.get("prefill") or o.get("protect"):
             continue
-        is_lift = o["id"] in lifted
+        is_lift = o["id"] in lifted and not p.src_of(o) and not p.is_dup(o)   # 导入素材 / 复制的图层没有原位置：不画空洞
+        tm = p.time_map(o)
+        j = tm[i] if tm else i                                     # 调速过的：洞按原时间（第 i 帧），本体按调速后的（第 j 帧）
+        if not (o["start"] <= (i if is_lift else j) <= o["end"]):
+            continue
         if not is_lift and not tint:
             continue
-        m = p.proxy_mask(o["id"], i)
+        m = p.proxy_mask(o["id"], i if is_lift else j)
         if rgba is None:
             rgba = np.zeros((*m.shape, 4), np.uint8)
         if is_lift:
@@ -1659,7 +1690,7 @@ def ghost_path(p, o, i, mode=None, grow=None):
     import hashlib
     split = hashlib.sha1(json.dumps([(v["mask"], v.get("edits"), v.get("medits"), v.get("grow")) for v in o.get("parts", [])], sort_keys=True).encode()).hexdigest()[:10]
     c = PROJ.clean_opts(o)
-    return p.cache_dir() / (f"layer_{o['id']}_split{split}_{edge_mode(o, mode)}_g{grow_of(o, grow)}_{o.get('alpha') or 'hard'}"
+    return p.cache_dir() / (f"layer_{o['id']}_{p.src_of(o) or ''}{('m' + o['mask'] + '_') if o.get('motion') else ''}split{split}_{edge_mode(o, mode)}_g{grow_of(o, grow)}_{o.get('alpha') or 'hard'}"
                                + ("_c" + "-".join(f"{v:g}" for v in c) if any(c) else "")
                                + (f"_c{cr[0]}-{cr[1]}" if cr else "") + (f"_w{p.pw()}" if p.pw() != PROJ.PROXY_W else "")) / f"{i:05d}.png"
 
@@ -1719,7 +1750,7 @@ def _render_ghost(p, o, i, mode=None, grow=None):
         if path.exists():                               # 等锁的时候别人已经生成好了
             return path
         a = layer_alpha(p, o, i, mode, grow=grow)
-        img = np.array(Image.open(p.proxy_dir(o["version"]) / f"{i + 1:05d}.jpg").convert("RGB"))
+        img = np.array(Image.open(p.layer_proxy_dir(o) / f"{i + 1:05d}.jpg").convert("RGB"))
         img = cv2.resize(img, a.shape[::-1])
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.stem + ".tmp")
@@ -1748,7 +1779,7 @@ def bg_thumb(pid: str, vid: str, v: str = ""):
     img = np.array(Image.open(p.proxy_dir(vid) / "00001.jpg").convert("RGB"))
     holes = np.zeros(img.shape[:2], bool)
     for o in p.objects_in(vid):
-        if o.get("prefill") or o.get("protect"):
+        if o.get("prefill") or o.get("protect") or p.src_of(o) or p.is_dup(o):   # 导入素材 / 复制的图层原片里没有：不挖洞
             continue
         if o["start"] <= 0 <= o["end"]:
             holes |= cv2.resize(p.proxy_mask(o["id"], 0).astype(np.uint8), img.shape[1::-1]) > 0
@@ -1815,6 +1846,45 @@ def segment(pid: str, body: dict = Body(...)):
         log(f"找到 {len(insts)} 个")
 
     return start_job(job, "物体识别", pid)
+
+
+@app.post("/api/import_probe")
+def import_probe(body: dict = Body(...)):
+    """导入素材前先看看：尺寸、帧率、帧数、有没有透明通道（导入窗口里显示，没透明通道的要填 SAM 提示词）。"""
+    path = str(body.get("path", "")).strip().strip('"')
+    try:
+        info = IMPORT.probe(path)
+    except FileNotFoundError:
+        raise HTTPException(400, f"找不到文件：{path}")
+    except Exception as e:
+        raise HTTPException(400, f"读不了这个素材：{e}")
+    return {k: info[k] for k in ("kind", "w", "h", "fps", "n", "alpha", "name")}
+
+
+@app.post("/api/p/{pid}/import_layer")
+def import_layer(pid: str, body: dict = Body(...)):
+    """导入素材：外部的视频 / 图片序列 / 单张图做成一个图层（importlayer.py）。"""
+    p = proj(pid)
+    path = str(body.get("path", "")).strip().strip('"')
+    if not Path(path).is_file():
+        raise HTTPException(400, f"找不到文件：{path}")
+    try:
+        start = int(body.get("start") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "出现的帧号要是整数")
+    if not 0 <= start < p.data["n"]:
+        raise HTTPException(400, f"出现的帧号要在 0–{p.data['n'] - 1} 之间")
+    if body.get("tail") not in (None, *IMPORT.TAILS):
+        raise HTTPException(400, "播完之后只能是 消失 / 停在最后一帧 / 循环")
+    opts = dict(start=start, tail=body.get("tail"), text=str(body.get("text") or "")[:200], name=str(body.get("name") or ""),
+                matte=body.get("matte", True) is not False, color_match=body.get("color_match", True) is not False)
+    p.log_action("import_layer", file=Path(path).name, **{k: v for k, v in opts.items() if k != "name"})
+
+    def job(log):
+        o = IMPORT.build(p, path, opts, ENGINE, log)
+        warm_ghosts(p, p.obj(o["id"]))
+
+    return start_job(job, "导入素材", pid)
 
 
 @app.get("/api/has_nodes")
@@ -1886,7 +1956,7 @@ def segment_part(pid: str, oid: str, body: dict = Body(...)):
     def job(log):
         work = p.new_pass_dir()
         log(f"识别「{parent['name']}」的「{text}」")
-        frames = p.frames(vid).copy()
+        frames = p.layer_frames(parent).copy()             # 导入素材：在它自己的视频里找
         parent_mask = p.masks(oid, grow=0).copy()
         frames[~parent_mask] = 128
         source = work / "parent_input.mp4"
@@ -1927,7 +1997,7 @@ def segment_face(pid: str, oid: str):
     def job(log):
         work = p.new_pass_dir()
         log(f"在「{o['name']}」里识别脸（face）")
-        frames = p.frames(vid).copy()
+        frames = p.layer_frames(o).copy()
         layer = p.masks(oid, grow=0).copy()
         frames[~layer] = 128
         source = work / "face_input.mp4"
@@ -1975,6 +2045,12 @@ def merge_objs(pid: str, body: dict = Body(...)):
         raise HTTPException(400, "选两个以上、同一个版本的图层")
     if any(o.get("parts") for o in os_):
         raise HTTPException(400, "请先移除从属图层再合并，以免改变局部重绘的归属")
+    if any(o.get("motion") for o in os_):
+        raise HTTPException(400, "运动蒙版不能合并（关键帧会丢）")
+    if any(p.time_map(o) is not None or p.is_dup(o) for o in os_):
+        raise HTTPException(400, "调速过的图层、复制的图层不能合并（时间和原位置空区会对不上）")
+    if len({p.src_of(o) for o in os_}) > 1:
+        raise HTTPException(400, "导入的素材只能和同一份素材的图层合并（颜色来源不同）")
     parents = {o.get("parent_id") for o in os_}
     if len(parents) > 1:
         raise HTTPException(400, "请选择同一父图层下的图层合并")
@@ -2019,7 +2095,9 @@ def _merge_finish(p, os_, top, no, alphas):
         if k not in ("name", "grow") and k in top:
             no[k] = json.loads(json.dumps(top[k]))
     no["grow"] = 0
-    no.pop("face_protect", None)                              # 脸是在原来的图层里识别的：合并后要重新识别
+    if top.get("src"):                                        # 导入素材：颜色来源跟着走（合并前已检查同一份素材）
+        no["src"] = top["src"]
+    no.pop("face_protect", None)                             # 脸是在原来的图层里识别的：合并后要重新识别
     tf = no.get("tf") or {}                                   # 外框中心从主图层的换成合并后的：t' = t + (I − A)(c − c')
     if not is_identity(tf):
         A = layer_matrix(dict(tf=tf, bbox=[0, 0, 0, 0]))[:, :2].astype(float)
@@ -2096,6 +2174,7 @@ def gen_prompt_save(pid: str, body: dict = Body(...)):
 
 SHAPE_NAME = "空区蒙版"
 PREFILL_NAME = "背景预填"
+MOTION_NAME = "运动蒙版"                                            # 运动蒙版（2026-11-26）：沿关键帧移动的矩形空区（motionmask.py）
 BGSWAP_NAME = "替换背景"                                            # 替换背景：整幅的空区蒙版（看得见的主体以外全是空区，生成时整片重画）
 PROTECT_NAME = "保护蒙版"                                            # 保护蒙版：画的地方一律不重绘（regions._Layout.protect → 区号本体）                                            # 背景预填图层：画的范围里原本就是空区的地方，粗剪 / <Video 1> 用背景图填，不涂灰（仍然重绘）
 
@@ -2213,6 +2292,61 @@ def _replace_shape(p, old, allm, vid):
     p.save()
 
 
+@app.post("/api/p/{pid}/motion")
+def add_motion(pid: str, body: dict = Body(...)):
+    """新建运动蒙版：在第 f 帧放一个框（中心 x, y，宽高 w, h，原视频像素），建好第 1 个关键帧。
+    之后在画面上拖框 = 改 / 加关键帧（前端改图层字段 track，/layers 保存时按它重新生成遮罩）。"""
+    p = proj(pid)
+    vid = p.data["current"]
+    n, W, H = p.data["n"], p.data["w"], p.data["h"]
+    key = {k: body.get(k) for k in ("f", "x", "y", "w", "h")}
+    try:
+        track = MM.clean_track([key], n, W, H)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    nums = [int(x) for o in p.objects_in(vid) if o.get("motion")
+            for x in [o["name"][len(MOTION_NAME):].strip()] if o["name"].startswith(MOTION_NAME) and x.isdigit()]
+    no = p.add_object(f"{MOTION_NAME} {max(nums, default=0) + 1}", MM.masks(track, n, W, H), vid)
+    if no is None:
+        raise HTTPException(400, "运动蒙版的框在画面外")
+    no.update(shape=True, motion=True, visible=False, locked=True, ring_redraw=0, hole_rect=0, track=track, desc="")
+    p.save()
+    return {"id": no["id"], "project": p.data}
+
+
+@app.post("/api/p/{pid}/obj/{oid}/duplicate")
+def duplicate_obj(pid: str, oid: str):
+    """复制图层（2026-12-02 用户定，右键菜单 / Ctrl+D）：同一份抠图（遮罩、柔边、逐帧修整文件共用，改的时候各自另存），
+    字段 dup = 原视频里没有它（原位置不留空区，没挪也能生成）。名字「<原名> 副本」，放在原图层上面，换一个颜色。
+    部位一起复制（新 id）。主体局部保留的形状文件另存一份（删的时候不会删到原图层的）。"""
+    import copy
+    p = proj(pid)
+    o = p.obj(oid)
+    if o.get("parent_id"):
+        raise HTTPException(400, "部位不能单独复制：复制它所在的图层")
+    if any(o.get(k) for k in ("shape", "motion", "prefill", "protect", "bgswap")):
+        raise HTTPException(400, "蒙版图层不能复制")
+    no = copy.deepcopy(o)
+    no.update(id=uuid.uuid4().hex[:8], name=f"{o['name']} 副本", dup=True, visible=True, locked=False, color=p.next_color())
+    for part in no.get("parts", []):
+        part.update(id=uuid.uuid4().hex[:8], parent_id=no["id"])
+    for km in no.get("keep_masks") or []:
+        src = p.root / "masks" / f"keep_{km['id']}.png"
+        km["id"] = uuid.uuid4().hex[:10]
+        if src.exists():
+            shutil.copy2(src, p.root / "masks" / f"keep_{km['id']}.png")
+    z = o.get("z") or 0
+    for x in p.objects_in(o["version"]):                  # 放在原图层正上面：上面的图层往上挪一格
+        if not x.get("parent_id") and (x.get("z") or 0) > z:
+            x["z"] = (x.get("z") or 0) + 1
+    no["z"] = z + 1
+    p.data["objects"].append(no)
+    p.save()
+    p.log_action("duplicate_layer", layer=dict(id=no["id"], name=no["name"], src=oid))
+    warm_ghosts(p, no)
+    return {"id": no["id"], "project": p.data}
+
+
 @app.post("/api/p/{pid}/shape_range")
 def shape_range(pid: str, body: dict = Body(...)):
     """固定蒙版只作用在第 start–end 帧（时间轴上拖色条两端）：这段帧里是画的形状，别的帧没有。body.oid = 哪个蒙版（旧前端不传 = 第一个）。"""
@@ -2221,6 +2355,8 @@ def shape_range(pid: str, body: dict = Body(...)):
     old = next((o for o in p.objects_in(vid) if o.get("shape") and (not body.get("oid") or o["id"] == body["oid"])), None)
     if not old:
         raise HTTPException(400, "还没有空区蒙版")
+    if old.get("motion"):
+        raise HTTPException(400, "运动蒙版的帧范围由关键帧决定：拖时间轴上的关键帧")
     n = p.data["n"]
     s = int(np.clip(int(body.get("start", 0)), 0, n - 1))
     e = int(np.clip(int(body.get("end", n - 1)), s, n - 1))
@@ -2278,7 +2414,42 @@ async def set_frame_edits(pid: str, oid: str, i: int, request: Request):
 
 
 LAYER_FIELDS = ("name", "tf", "z", "opacity", "visible", "locked", "off", "edge", "grow", "box_ext", "ext_masks", "keep_masks", "hole_prefill",
-                "face_protect") + MASK_OPTS + PROJ.CLEAN_OPTS
+                "face_protect", "track", "desc", "retime") + MASK_OPTS + PROJ.CLEAN_OPTS
+
+
+def _clean_retime(p, o, rt):
+    """图层调速（retime.py）校验：只有普通的根图层能调速（部位跟父图层走；蒙版图层没有「原视频里的动作」）。不合格抛 400。"""
+    if rt and (o.get("parent_id") or any(o.get(k) for k in ("shape", "motion", "prefill", "protect", "bgswap"))):
+        raise HTTPException(400, "这个图层不能调速（部位跟着所在的图层走；蒙版图层没有动作）")
+    try:
+        return RT.clean(rt, p.data["n"], int(o.get("start") or 0), int(o["end"]) if o.get("end") is not None else None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+def _set_fields(p, o, item):
+    """把 item 里的图层字段写进 o。运动蒙版改了 track：按它重新生成遮罩（不合格抛 400）；别的图层不收 track / desc。
+    retime：校验后写进去，等于不调速时删掉这个字段。"""
+    for k in LAYER_FIELDS:
+        if k not in item:
+            continue
+        if k in ("track", "desc") and not o.get("motion"):
+            continue
+        if k == "retime":
+            rt = _clean_retime(p, o, item[k])
+            if rt:
+                o["retime"] = rt
+            else:
+                o.pop("retime", None)
+            continue
+        if k == "track":
+            if item[k] != o.get("track"):
+                try:
+                    MM.apply(p, o, item[k])
+                except ValueError as e:
+                    raise HTTPException(400, str(e))
+            continue
+        o[k] = str(item[k] or "")[:300] if k == "desc" else item[k]
 
 
 @app.patch("/api/p/{pid}/obj/{oid}")
@@ -2286,9 +2457,7 @@ def update_obj(pid: str, oid: str, body: dict = Body(...)):
     """改图层属性：名字、变换、层级、不透明度、可见、锁定。"""
     p = proj(pid)
     o = p.obj(oid)
-    for k in LAYER_FIELDS:
-        if k in body:
-            o[k] = body[k]
+    _set_fields(p, o, body)
     p.save()
     if "edge" in body or "grow" in body:                  # 换了边缘 / 外扩：后台把整段图层帧先生成好
         warm_ghosts(p, o)
@@ -2305,15 +2474,22 @@ def update_layers(pid: str, body: dict = Body(...)):
     missing = [str(it.get("id")) for it in items if it.get("id") not in ids]
     if missing:                                           # 先全部检查再改：不会改了一半就报错（剩下的半截改动被之后的保存写进盘）
         raise HTTPException(404, f"图层已经不在了：{', '.join(missing)}")
+    for item in items:                                    # 运动蒙版的关键帧也先检查（同上：不改一半）
+        o = p.obj(item["id"])
+        if o.get("motion") and "track" in item:
+            try:
+                MM.clean_track(item["track"], p.data["n"], p.data["w"], p.data["h"])
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+        if "retime" in item:                              # 图层调速同上：先检查
+            _clean_retime(p, o, item["retime"])
     for item in items:
         o = p.obj(item["id"])
         warm = any(k in item and item[k] != o.get(k) for k in ("edge", "grow"))
         diff = [k for k in LAYER_FIELDS if k in item and item[k] != o.get(k)]
         if diff:                                          # 操作记录：只记改了的字段
             changes.append(dict(id=o["id"], name=o.get("name"), before={k: o.get(k) for k in diff}, after={k: item[k] for k in diff}))
-        for k in LAYER_FIELDS:
-            if k in item:
-                o[k] = item[k]
+        _set_fields(p, o, item)
         if warm:
             warm_ghosts(p, o)
     p.save()
@@ -2328,11 +2504,13 @@ def hit(pid: str, vid: str, i: int, x: float, y: float):
     p = proj(pid)
     W, H = p.data["w"], p.data["h"]
     for o in sorted(p.objects_in(vid), key=lambda o: -(o.get("z") or 0)):
-        if not o.get("visible", True) or not (o["start"] <= i <= o["end"]):
+        tm = p.time_map(o)
+        j = tm[i] if tm else i                                  # 调速过的：这一帧显示的是原视频第 j 帧的它
+        if not o.get("visible", True) or not (o["start"] <= j <= o["end"]):
             continue
         M = np.vstack([p.layer_matrix(o), [0, 0, 1]])
         sx, sy, _ = np.linalg.inv(M) @ np.array([x, y, 1])      # 反变换回原画面坐标
-        m = p.proxy_mask(o["id"], i)
+        m = p.proxy_mask(o["id"], j)
         px, py = int(sx * m.shape[1] / W), int(sy * m.shape[0] / H)
         if 0 <= px < m.shape[1] and 0 <= py < m.shape[0]:
             r = 3                                               # 边缘放宽几个像素，细的部分也好点中
@@ -2351,7 +2529,7 @@ def thumb(pid: str, oid: str, e: str = "", g: str = ""):
     gr = int(g) if g else None
     m = p.proxy_mask(oid, i, grow=gr)
     a = layer_alpha(p, o, i, e or None, grow=gr)
-    img = np.array(Image.open(p.proxy_dir(o["version"]) / f"{i + 1:05d}.jpg").convert("RGB"))
+    img = np.array(Image.open(p.layer_proxy_dir(o) / f"{i + 1:05d}.jpg").convert("RGB"))
     img = cv2.resize(img, m.shape[::-1])
     rgba = np.dstack([img, a])
     ys, xs = np.nonzero(m)
@@ -2478,6 +2656,26 @@ def set_trans(pid: str, body: dict = Body(...)):
             p.data["trans"][k] = min(128, max(1, int(body[k] if k in body else old[k])))
     p.save()
     return p.data["trans"]
+
+
+@app.post("/api/p/{pid}/vseg")
+def set_vseg(pid: str, body: dict = Body(...)):
+    """视频分段：{cuts: [帧号...], keep: [保持原视频的段的第一帧...]}（retime.vseg_clean 规整）。返回规整后的值（没有分段 = null）。"""
+    import retime as RT
+    p = proj(pid)
+    try:
+        v = RT.vseg_clean(body, int(p.data["n"]))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    before = p.data.get("vseg")
+    if v is None:
+        p.data.pop("vseg", None)
+    else:
+        p.data["vseg"] = v
+    p.save()
+    if before != v:
+        p.log_action("vseg", before=before, after=v)
+    return {"vseg": v}
 
 
 @app.post("/api/p/{pid}/export_frame")

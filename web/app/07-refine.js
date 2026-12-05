@@ -7,6 +7,7 @@ function openLayerMenu(o, anchor) {
     <div data-act="rename">改名…</div>
     <div data-act="visible">${o.visible ? T("隐藏这一层") : T("显示这一层")}</div>
     <div data-act="lock">${o.locked ? T("解锁") : T("锁定")}</div>
+    ${o.shape || o.parent_id ? "" : T`<div data-act="duplicate">复制图层（Ctrl+D）</div>`}
     <div class="sep"></div>
     <div data-act="front">置顶</div>
     <div data-act="back">置底</div>
@@ -27,6 +28,7 @@ function openLayerMenu(o, anchor) {
     }
     if (act === "visible") return commit([o], toggleVis, o.shape ? T("启用 / 停用蒙版") : T("显示 / 隐藏"));
     if (act === "lock") return commit([o], (x) => { x.locked = !x.locked; }, T("锁定"));
+    if (act === "duplicate") return duplicateLayer(o);
     if (act === "front" || act === "back") return zOrder(act);
     if (act === "delete") {
       if (!(await uiConfirm(T`删除图层「${o.name}」？`, { ok: T("删除"), danger: true }))) return;
@@ -49,6 +51,8 @@ const rfCtx = rfCv.getContext("2d");
 const mkCv = () => { const c = document.createElement("canvas"); return [c, c.getContext("2d", { willReadFrequently: true })]; };
 const [rfBase, rfBaseCtx] = mkCv(), [rfAdd, rfAddCtx] = mkCv(), [rfErase, rfEraseCtx] = mkCv();
 async function startRefine(oid) {
+  const ro = obj(oid);                                             // 调速过的：画面上是别的帧的它，修整会改错帧（07h-retime.js）
+  if (ro && timeMap(ro)) return setLog(T("调速过的图层不能逐帧修整：先在「时间」里重置调速，修完再调"), true);
   if (S.playing) togglePlay();
   if (S.frameMode) setFrameMode(false);
   select(null);

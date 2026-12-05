@@ -18,6 +18,7 @@ from PIL import Image
 
 from project import obj_word
 from regions import MASK_OPTS, MASK_OPTS_V1, frame_rect
+import retime as RT
 
 KINDS = {"first": "首帧", "last": "尾帧", "bg": "背景图", "card": "资料卡", "key": "关键帧"}
 STILLS = ("first", "last", "key")   # 视频里某一帧的画面（按图层摆放取）：首帧 = 第 0 帧、尾帧 = 最后一帧、关键帧 = 建的时候播放头停的那一帧
@@ -51,14 +52,21 @@ def folder(p, iid):
 HOLE_OPTS = MASK_OPTS   # 空区处理的选项：改了首帧 / 尾帧要重新取（没开的不进签名，加新选项不让旧选用过期）
 
 
-def layer_sig(p, vid=None):
-    """某个版本（默认当前）的图层状态（变换、显示、层级）。首帧 / 尾帧取完之后图层又被改过，就提示重新取。"""
+def layer_sig(p, vid=None, i=None):
+    """某个版本（默认当前）的图层状态（变换、显示、层级）。首帧 / 尾帧取完之后图层又被改过，就提示重新取。
+    i = 这张图取的是视频第几帧（still_sig）：这一帧在视频分段里「保持原视频」时画面就是原片，签名只看画框，图层怎么改都不过期。"""
     vid = vid or p.data["current"]
+    if i is not None and p.data.get("vseg") and i in RT.vseg_kept(p.data["vseg"], p.data["n"]):
+        cr = p.crop_rows() if hasattr(p, "crop_rows") else None
+        return json.dumps([vid, frame_rect(p) + (list(cr) if cr else []), ["#vseg", None, "kept"]], sort_keys=True)
     objs = sorted((o for o in p.objects_in(vid) if not o.get("prefill")), key=lambda o: o["id"])   # 背景预填只影响视频生成，不让首帧 / 尾帧过期
     ext = lambda o: (o["ext_masks"] if isinstance(o.get("ext_masks"), list)                # 跟随蒙版 / 扩大重绘范围改了：首帧 / 尾帧也要重新取
                      else {k: v for k, v in (o.get("box_ext") or {}).items() if v})    # （只有旧 box_ext 的项目签名和以前一样）
     cr = p.crop_rows() if hasattr(p, "crop_rows") else None                       # 裁切黑边也算画幅：改了首帧 / 尾帧要重新取（没裁切黑边时签名和以前一样）
     return json.dumps([vid, frame_rect(p) + (list(cr) if cr else [])] + [[o["id"], o.get("tf"), o.get("visible", True), o.get("z")] + ([ext(o)] if ext(o) else []) + (["off"] if o.get("off") else [])
+                                              + ([o["track"]] if o.get("track") else [])   # 运动蒙版的关键帧（没有时签名不变）
+                                              + ([{"retime": o["retime"]}] if o.get("retime") else [])   # 图层调速（没有时签名不变）
+                                              + (["dup"] if o.get("dup") else [])                        # 复制的图层（不留原位置空区）
                                               + ([{k: o[k] for k in HOLE_OPTS if o.get(k)}] if any(o.get(k) for k in HOLE_OPTS) else [])
                                               for o in objs],
                       sort_keys=True)
@@ -69,9 +77,12 @@ def PROJ_CLEAN(o):
     return clean_opts(o)
 
 
-def edit_sig(p, vid=None):
-    """视频里图层的全部编辑（摆放 + 蒙版 + 空区处理 + 重绘区外扩 + 手动修改）：任何一项改了，某一帧的画面 / 空区就会变。"""
+def edit_sig(p, vid=None, i=None):
+    """视频里图层的全部编辑（摆放 + 蒙版 + 空区处理 + 重绘区外扩 + 手动修改）：任何一项改了，某一帧的画面 / 空区就会变。
+    i 同 layer_sig：第 i 帧保持原视频时只看画框。"""
     objs = [o for o in p.objects_in(vid or p.data["current"]) if not o.get("prefill")]
+    if i is not None and p.data.get("vseg") and i in RT.vseg_kept(p.data["vseg"], p.data["n"]):
+        return layer_sig(p, vid, i)
     return layer_sig(p, vid) + json.dumps([[o["id"], o.get("edge"), o.get("grow"), o.get("box_ext"),
                                        [None] + [o.get(k) for k in MASK_OPTS_V1] + [{k: o[k] for k in MASK_OPTS[len(MASK_OPTS_V1):] if o.get(k)}][:any(o.get(k) for k in MASK_OPTS[len(MASK_OPTS_V1):])], o.get("edits"), sum((o.get("medits") or {}).values())] + ([o["parts"]] if o.get("parts") else [])
                                       + ([o["ext_masks"]] if o.get("ext_masks") else [])
@@ -109,14 +120,18 @@ def sig_close(a, b):
     return True
 
 
+def still_sig(p, it, vid=None):
+    """这张参考图（首帧 / 尾帧 / 关键帧按它那一帧；背景图、资料卡 = 整段）现在的图层签名。"""
+    return layer_sig(p, vid, still_index(p, it) if it["kind"] in STILLS else None)
+
+
 def anchors(p, vid=None):
     """合成会不会用上首帧 / 尾帧：ok = 用上；none = 没建这个标签；nopick = 没打勾；stale = 取完后图层改动太大。"""
-    cur = layer_sig(p, vid)
     out = {}
     for kind in ("first", "last"):
         it = find(p, kind, vid=vid)
         out[kind] = ("none" if not it else "nopick" if not picked_path(p, kind, vid=vid)
-                     else "ok" if sig_close(pick_sig(it), cur) else "stale")
+                     else "ok" if sig_close(pick_sig(it), still_sig(p, it, vid)) else "stale")
     return out
 
 
@@ -160,7 +175,7 @@ def add_cand_upload(p, iid, data):
     open_upload(data).save(folder(p, iid) / f"{name}.png")
     it["cands"].append(name)
     if it["kind"] in STILLS:
-        it.setdefault("cand_sig", {})[name] = layer_sig(p)   # 上传的当成按现在的图层做的
+        it.setdefault("cand_sig", {})[name] = still_sig(p, it)   # 上传的当成按现在的图层做的
     import time
     it.setdefault("cand_info", {})[name] = {"time": time.strftime("%Y-%m-%d %H:%M"), "upload": True}
     link_cand(p, it, name)
@@ -261,7 +276,7 @@ def add_ref_frame(p, iid, i):
     m = p.masks(o["id"])
     if not 0 <= i < len(m) or not m[i].any():
         raise ValueError(f"第 {i} 帧里没有这个物体")
-    img = card_crop(p.frame(o["version"], i), m[i])
+    img = card_crop(p.layer_frame(o, i), m[i])
     return _add_ref(p, it, img, "frame", REF_NOTE_FRAME.replace("{word}", obj_word(o)), frame=int(i))
 
 
