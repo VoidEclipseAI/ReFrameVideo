@@ -20,6 +20,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import clips as CL
+
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or "ffprobe"
 MASK_CACHE_MB = 4096               # 遮罩缓存上限（整段原分辨率遮罩一份就是 n×h×w 字节，1080p 150 帧约 300 MB）
@@ -469,6 +471,23 @@ class Project:
             if "bboxes" not in o:
                 o["bboxes"] = frame_bboxes(self.masks(o["id"]))
                 changed = True
+            if o.get("retime") and not o.get("parent_id"):   # 旧的图层调速（2026-12-02～04）→ 片段（逐帧一样）
+                bak = self.root / "project.json.pre-clips.bak"  # 第一次转换前留一份原来的 project.json（要退回旧版代码时用）
+                if not bak.exists() and (self.root / "project.json").exists():
+                    shutil.copy2(self.root / "project.json", bak)
+                rt = o.pop("retime")
+                try:
+                    o["clips"] = CL.clean(CL.from_retime(rt, int(o["start"]), int(o["end"]), int(self.data["n"])),
+                                          int(self.data["n"]), int(o["start"]), int(o["end"]))
+                except (ValueError, KeyError, TypeError) as e:   # 转不了：照原时间，旧设置留在 retime_bak（不会再读），说一声
+                    o["clips"] = None
+                    o["retime_bak"] = rt
+                    print(f"「{o.get('name')}」的旧调速转成片段失败（{e}），先照原时间；原来的设置存在 retime_bak".encode("utf-8", "replace").decode("utf-8"))
+                if o["clips"] is None:
+                    o.pop("clips")
+                if rt.get("pad"):
+                    o["clip_pad"] = int(rt["pad"])
+                changed = True
         for parent in self.data["objects"]:
             for part in parent.get("parts", []):
                 if "parent_id" not in part:
@@ -674,8 +693,9 @@ class Project:
             if not r:
                 continue
             o = copy.deepcopy(o)
-            if o.pop("retime", None):                      # 调速是按整段帧号算的（延迟 / 定格），切出来以后对不上：不带过去
-                log(f"「{o['name']}」的调速设置没带过来（切出选区后帧号变了），需要的话在新项目里重新设")
+            o.pop("clip_pad", None)
+            if o.pop("clips", None) is not None:           # 片段是按整段帧号算的，切出来以后对不上：不带过去
+                log(f"「{o['name']}」的片段没带过来（切出选区后帧号变了），新项目里是照原时间，需要的话重新切")
             o["version"] = "v0"
             o["start"], o["end"] = r
             carry_files(o)
@@ -1100,6 +1120,10 @@ class Project:
         part["bboxes"] = frame_bboxes(m)
 
     def obj(self, oid):
+        """图层 / 部位；片段分身 id（<图层 id>@<片段 id>，clips.py）给一份分身的样子（不在项目里存）。"""
+        base, cid = CL.split_id(oid)
+        if cid is not None:
+            return self.clip_instance(base, cid)
         for o in self.data["objects"]:
             if o["id"] == oid:
                 return o
@@ -1111,6 +1135,7 @@ class Project:
 
     def raw_masks(self, oid):
         """SAM 3.1 的原始遮罩（不含手动修改）。"""
+        oid = CL.split_id(oid)[0]
         return self.raw_masks_by_id(self.obj(oid)["mask"])
 
     def raw_masks_by_id(self, mid):
@@ -1147,7 +1172,8 @@ class Project:
         return (int(c["t"]), self.data["h"] - int(c["b"])) if c and (c.get("t") or c.get("b")) else None
 
     def masks(self, oid, grow=None, edits=True):
-        """裁切黑边后：黑边里的部分去掉（外扩、手动补都伸不进黑边）。"""
+        """裁切黑边后：黑边里的部分去掉（外扩、手动补都伸不进黑边）。片段分身和它的图层共用同一份。"""
+        oid = CL.split_id(oid)[0]
         m = self._masks(oid, grow, edits)
         children = self.obj(oid).get("parts", [])
         if children:
@@ -1284,6 +1310,7 @@ class Project:
     def proxy_alpha(self, oid, i, raw=False, grow=None):
         """MatAnyone2 的半透明 alpha（预览分辨率）。先按“边缘外扩”整体扩 / 收（保留柔边的形状），
         再叠手动修改：补上的地方不透明，擦掉的地方透明，没改过的地方保留原来的柔边。"""
+        oid = CL.split_id(oid)[0]
         o = self.obj(oid)
         aid = o.get("alpha")
         if not aid:
@@ -1357,17 +1384,46 @@ class Project:
     def src_video(self, sid):
         return self.root / "masks" / f"src_{sid}.mp4"
 
-    # --- 图层调速（retime.py）：本体第 t 帧取原视频第 time_map(o)[t] 帧；部位跟父图层走。没调速 = None（照原时间）。
+    # --- 图层片段（clips.py）：图层有 clips 时，整个图层一张表 = 每帧最上面那一行的片段（界面、叠加层用）；
+    # 片段分身（obj 给的 <图层 id>@<片段 id>）= 只有它自己那一个片段。部位跟父图层走。没有片段 = None（照原时间）。
     def time_map(self, o):
+        n = int(self.data["n"])
+        if o.get("_clip"):
+            return CL.tmaps([o["_clip"]], n)[o["_clip"]["id"]]
         r = self.obj(o["parent_id"]) if o.get("parent_id") else o
-        rt = r.get("retime")
-        if not rt:
+        if r.get("clips") is None:
             return None
-        import retime as RT
-        return RT.tmap(rt, int(r["start"]), int(r["end"]), int(self.data["n"]))
+        return CL.combined(r["clips"], int(r["start"]), int(r["end"]), n)
+
+    def clip_instance(self, oid, cid):
+        """片段分身：图层（或它的部位）的一份浅拷贝，id = <id>@<片段 id>，自己的片段 / 变换，原视频里没有它（dup，不留洞）。"""
+        o = self.obj(oid)
+        r = self.obj(o["parent_id"]) if o.get("parent_id") else o
+        c = next((c for c in r.get("clips") or [] if c["id"] == cid), None)
+        if c is None:
+            raise KeyError(f"{oid}{CL.INST}{cid}")
+        v = dict(o, id=f"{o['id']}{CL.INST}{cid}", _clip=c, _inst_of=o["id"], dup=True)
+        v.pop("clips", None)
+        if o.get("parent_id"):
+            v["parent_id"] = f"{r['id']}{CL.INST}{cid}"
+        else:
+            if c.get("tf") is not None:
+                v["tf"] = dict(o.get("tf") or {}, **c["tf"])
+            v["parts"] = [dict(part, id=f"{part['id']}{CL.INST}{cid}", parent_id=v["id"], _clip=c, _inst_of=part["id"], dup=True)
+                          for part in o.get("parts", [])]
+        return v
+
+    def clip_instances(self, o):
+        """根图层的片段分身（从下往上：下面的行先画，最上面那一行最后画），每个 = [分身, *它的部位]。没有片段 = []。"""
+        cl = o.get("clips") or []
+        out = []
+        for c in sorted(cl, key=lambda c: (-c["row"], c["at"])):
+            v = self.clip_instance(o["id"], c["id"])
+            out.append([v, *v["parts"]])
+        return out
 
     def is_dup(self, o):
-        """复制出来的图层（字段 dup）：原视频里没有它，原位置不留空区。部位跟父图层走。"""
+        """复制出来的图层（字段 dup）/ 片段分身：原视频里没有它，原位置不留空区。部位跟父图层走。"""
         return bool(o.get("dup") or (o.get("parent_id") and self.obj(o["parent_id"]).get("dup")))
 
     def layer_video(self, o):

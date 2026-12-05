@@ -31,7 +31,7 @@ function renderLayers() {
       <div class="meta">
         <div class="nm" title="${esc(o.name)}（双击改名）">${esc(o.name)}</div>
         <div class="rg"><span class="sw" style="background:${o.color}"></span>${o.shape && !o.motion ? frIn(o.start, o.end) : T`<span title="出现的帧">${(bodySpan(o) || ["–", "–"]).join("–")}</span>`}
-          ${isIdentity(o.tf) ? "" : T`<span class="flag" title="已移动 / 缩放 / 翻转">${IC("move")}</span>`}${o.retime ? T`<span class="flag" title="已调速">${IC("clock")}</span>` : ""}${o.dup ? T`<span class="flag" title="复制的图层：原位置不留空区">${IC("copy")}</span>` : ""}${o.alpha || o.shape ? "" : T`<span class="flag warn" title="没有柔边，只有 硬边">${IC("scan")}</span>`}</div>
+          ${isIdentity(o.tf) ? "" : T`<span class="flag" title="已移动 / 缩放 / 翻转">${IC("move")}</span>`}${o.clips ? T`<span class="flag" title="分了片段">${IC("clock")}</span>` : ""}${o.dup ? T`<span class="flag" title="复制的图层：原位置不留空区">${IC("copy")}</span>` : ""}${o.alpha || o.shape ? "" : T`<span class="flag warn" title="没有柔边，只有 硬边">${IC("scan")}</span>`}</div>
       </div>
       ${!o.shape && !o.parent_id ? T`<button type="button" class="ic part-add" data-parent="${o.id}" title="添加主体扩绘区 / 主体抠图拆分" aria-label="添加">${IC("plus")}</button>` : ""}
       <span class="ic more" role="button" title="更多操作">${IC("more")}</span>
@@ -40,11 +40,11 @@ function renderLayers() {
     (!S.d ? "" : T`<div class="layer bg ${S.bgVisible ? "" : "hidden"}"><span class="ic eye bgeye ${S.bgVisible ? "" : "off"}" role="button" title="显示 / 隐藏背景">${IC(S.bgVisible ? "eye" : "eye-off")}</span><span class="ic lock bglock" title="背景固定不动">${IC("lock")}</span>
       <span class="thumb"><img src="${S.d ? `/api/p/${S.pid}/bgthumb/${S.d.current}.png?n=${objs().length}&r=${rev()}` : ""}" alt=""></span>
       <div class="meta"><div class="nm" title="原视频里所有图层以外的部分">背景</div><div class="rg">原视频</div></div></div>`);
-  $("#objBars").innerHTML = list.map((o) => { const [bs, be] = bodySpan(o) || [o.start, o.start - 1];   // 调速过的：色条是调速后出现的帧
-    return T`<div class="bar ${S.sel.has(o.id) ? "sel" : ""} ${o.shape ? "shapebar" : ""} ${canRetime(o) ? "rtbar" : ""}" data-oid="${o.id}" title="${esc(o.name)}${uiLanguage === "en" ? `: frames ${bs}–${be}` : `：第 ${bs}–${be} 帧`}"><div class="seg" style="left:${fx(bs)}%;width:${Math.max(fx(be) - fx(bs), 0.5)}%;background:${o.color}"><span class="bar-nm">${esc(o.name)}</span>` +
-    (o.shape && !o.motion ? T`<i class="bh" data-e="start" title="拖动：${shapeKind(o)}从第几帧开始"></i><i class="bh" data-e="end" title="拖动：${shapeKind(o)}到第几帧结束"></i>` : "") +
-    (canRetime(o) && bodySpan(o) ? T('<i class="bh" data-rt="1" data-e="start" title="拖动：截取，去掉开头（留下的帧位置不变）"></i><i class="bh" data-rt="1" data-e="end" title="拖动：截取，去掉结尾"></i>') : "") + `</div>` +   // 普通图层：拖中间 = 延迟 / 提前，拖两端 = 截取（07h-retime.js）
-    (o.motion && typeof motionBarKeys === "function" ? motionBarKeys(o) : "") + (typeof rtCutMarks === "function" ? rtCutMarks(o) : "") + `</div>` +   // 分段变速的切点   // 运动蒙版：色条上是关键帧 ◆，帧范围跟着关键帧
+  $("#objBars").innerHTML = list.map((o) => { const [bs, be] = bodySpan(o) || [o.start, o.start - 1];
+    return (canRetime(o) && typeof clipBar === "function" ? clipBar(o)     // 普通图层：片段轨道（07j-cliptrack.js）
+    : T`<div class="bar ${S.sel.has(o.id) ? "sel" : ""} ${o.shape ? "shapebar" : ""}" data-oid="${o.id}" title="${esc(o.name)}${uiLanguage === "en" ? `: frames ${bs}–${be}` : `：第 ${bs}–${be} 帧`}"><div class="seg" style="left:${fx(bs)}%;width:${Math.max(fx(be) - fx(bs), 0.5)}%;background:${o.color}"><span class="bar-nm">${esc(o.name)}</span>` +
+    (o.shape && !o.motion ? T`<i class="bh" data-e="start" title="拖动：${shapeKind(o)}从第几帧开始"></i><i class="bh" data-e="end" title="拖动：${shapeKind(o)}到第几帧结束"></i>` : "") + `</div>` +
+    (o.motion && typeof motionBarKeys === "function" ? motionBarKeys(o) : "") + `</div>`) +   // 运动蒙版：色条上是关键帧 ◆，帧范围跟着关键帧
     (o.shape ? "" : extsOf(o).map((m) => { const s = m.start ?? 0, e = m.end ?? S.d.n - 1;      // 跟随蒙版的色条：两头可拖改帧范围
       return T`<div class="bar shapebar extbar ${extSel(o, m) ? "sel" : ""}" data-oid="${o.id}" data-ext="${m.id}" title="${esc(m.name || "")}：${FR(s, e)}"><div class="seg" style="left:${fx(s)}%;width:${Math.max(fx(e) - fx(s), 0.5)}%;background:${o.color};opacity:${m.off ? 0.3 : 0.65}"><span class="bar-nm">${esc(m.name || "")}</span>` +
         T('<i class="bh" data-e="start" title="拖动：跟随蒙版从第几帧开始"></i><i class="bh" data-e="end" title="拖动：跟随蒙版到第几帧结束"></i></div></div>'); }).join("") +
@@ -303,7 +303,7 @@ function renderProps() {
       $("#shapeOn").checked = !o.off;
     }
     if (typeof renderMotionPanel === "function") renderMotionPanel(o); }
-  const tf = o ? o.tf : { x: 0, y: 0, sx: 1, sy: 1, rot: 0 };
+  const tf = o ? activeTf(o) : { x: 0, y: 0, sx: 1, sy: 1, rot: 0 };   // 分了片段的：选中的那个片段自己的位置
   const bw = o ? o.bbox[2] - o.bbox[0] : 0, bh = o ? o.bbox[3] - o.bbox[1] : 0;   // 图层整段外框（原视频像素）
   const vals = { x: tf.x, y: tf.y, w: Math.abs(tf.sx) * 100, h: Math.abs(tf.sy) * 100, rot: tf.rot,
                  wpx: bw * Math.abs(tf.sx), hpx: bh * Math.abs(tf.sy) };
@@ -379,7 +379,7 @@ $$("#propPanel [data-p]").forEach((inp) => {
     const o = selected()[0];
     if (!o || inp.value === "" || !Number.isFinite(inp.valueAsNumber)) return;
     if (!before || editingId !== o.id) { before = [snap(o)]; editingId = o.id; }
-    applyValue(o);
+    withClipTf(o, applyValue);
     persist([snap(o)]);
     drawSoon();
   };
@@ -451,7 +451,7 @@ function alignLayers(kind) {
     const d = [kind === "l" ? fr.x - x0 : kind === "r" ? fr.x + fr.w - x1 : kind === "hc" ? fr.x + fr.w / 2 - (x0 + x1) / 2 : 0,
                kind === "t" ? fr.y - y0 : kind === "b" ? fr.y + fr.h - y1 : kind === "vc" ? fr.y + fr.h / 2 - (y0 + y1) / 2 : 0];
     const [dx, dy] = ownDelta(o, d);
-    o.tf.x += dx; o.tf.y += dy;
+    withClipTf(o, (x) => { x.tf.x += dx; x.tf.y += dy; });
   }, T("对齐到画幅"));
 }
 $("#propPanel").addEventListener("click", (e) => { const b = e.target.closest("[data-al]"); if (b) alignLayers(b.dataset.al); });
@@ -461,7 +461,8 @@ try { tfClip = JSON.parse(localStorage.getItem("vps_tfclip") || "null"); } catch
 $("#tfCopy").onclick = () => {
   const o = selected()[0];
   if (!o) return setLog(T("先选中一个图层"), true);
-  tfClip = { sx: o.tf.sx, sy: o.tf.sy, rot: o.tf.rot };
+  const t0 = activeTf(o);
+  tfClip = { sx: t0.sx, sy: t0.sy, rot: t0.rot };
   try { localStorage.setItem("vps_tfclip", JSON.stringify(tfClip)); } catch {}
   renderProps();
   setLog(T`复制了「${o.name}」的变换：宽 ${Math.round(Math.abs(tfClip.sx) * 100)}% · 高 ${Math.round(Math.abs(tfClip.sy) * 100)}% · 旋转 ${tfClip.rot}°${tfClip.sx < 0 ? T(" · 水平翻转") : ""}${tfClip.sy < 0 ? T(" · 垂直翻转") : ""}`);
@@ -469,7 +470,7 @@ $("#tfCopy").onclick = () => {
 $("#tfPaste").onclick = () => {
   const os = selected().filter((o) => !o.locked);
   if (!tfClip || !os.length) return;
-  commit(os, (o) => { const old = { ...o.tf }; Object.assign(o.tf, tfClip); anchorFix(o, old); }, T("粘贴变换"));
+  commit(os, (o0) => withClipTf(o0, (o) => { const old = { ...o.tf }; Object.assign(o.tf, tfClip); anchorFix(o, old); }), T("粘贴变换"));
 };
 // 变换面板里的翻转 / 还原：和左边工具栏、浮窗里的是同一个功能
 $("#propPanel").addEventListener("click", (e) => {
@@ -664,7 +665,7 @@ const snap = (o) => JSON.parse(JSON.stringify({ id: o.id, name: o.name, tf: o.tf
   hole_rect: +(o.hole_rect || 0), hole_dilate: +(o.hole_dilate || 0), hole_t: +(o.hole_t || 0), ring_redraw: +(o.ring_redraw || 0), box_redraw: o.box_redraw || null, edge_fill: o.edge_fill || null, off: o.off || null, face_protect: o.face_protect || null,
   fill_holes: +(o.fill_holes || 0), despeckle: +(o.despeckle || 0), smooth_t: +(o.smooth_t || 0), hole_prefill: o.hole_prefill || null,
   ...(o.motion ? { track: o.track || [], desc: o.desc || "" } : {}),   // 运动蒙版：关键帧和物体描述也能撤销
-  ...(canRetime(o) ? { retime: o.retime || null } : {}) }));          // 图层调速（07h-retime.js）
+  ...(canRetime(o) ? { clips: o.clips ?? null, clip_pad: o.clip_pad || 0 } : {}) }));          // 图层片段（07h-retime.js）
 function commit(os, fn, label, before = null) {   // 改图层：记录改之前的状态 → 改 → 存到服务器
   before = before || os.map(snap);
   os.forEach(fn);
@@ -759,7 +760,7 @@ const tfButtons = {
 for (const [id, [label, fn]] of Object.entries(tfButtons)) {
   $("#" + id).onclick = () => {
     const os = selected().filter((o) => !o.locked);
-    if (os.length) commit(os, fn, label);
+    if (os.length) commit(os, (o) => withClipTf(o, fn), label);   // 分了片段的：改选中的那个片段
   };
 }
 $("#tintBtn").onclick = () => { S.tint = !S.tint; $("#tintBtn").classList.toggle("on", S.tint); draw(); };
@@ -954,7 +955,7 @@ for (const panel of ["#maskPanel", "#mattePanel"]) $(panel).addEventListener("cl
 // 点时间轴上的图层条 = 选中这个图层（主体扩绘区 / 主体局部保留的条：选中它的主体并让它成为正在编辑的那个；不在帧范围里就跳过去）
 $("#objBars").addEventListener("click", (e) => {
   const bar = e.target.closest(".bar");
-  if (!bar || e.target.closest(".bh, .mk") || !S.d) return;
+  if (!bar || e.target.closest(".bh, .mk, .clip") || !S.d) return;   // 片段：07j-cliptrack.js 自己处理
   const o = obj(bar.dataset.oid);
   if (!o) return;
   const kid = bar.dataset.keep, mid = bar.dataset.ext;

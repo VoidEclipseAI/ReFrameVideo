@@ -69,11 +69,11 @@ function renderVseg() {
   $("#vsegNote").textContent = !S.d.vseg ? T("整段视频是一段。在播放头切开后，每段可以单独设成「保持原视频」")
     : kept.length ? (en ? "Kept segments are not redrawn; segment edges blend over about ±2 frames" : "保持原视频的段不重绘；分段交界处前后约 2 帧会过渡")
     : "";
-  const tr = $("#vsegTrack");
-  tr.hidden = !S.d.vseg;
-  tr.innerHTML = S.d.vseg ? `<span class="vseg-lbl">${T("分段")}</span>` + segs.map(([a, b, keep], k) =>
-    `<div class="vseg-seg ${keep ? "kept" : ""} ${k === cur ? "on" : ""}" data-k="${k}" style="left:${fx(a)}%;width:${Math.max(fx(b) - fx(a), 0.5)}%" title="${en ? `Frames ${a}–${b}: ${keep ? "keep original" : "edits apply"}` : `第 ${a}–${b} 帧：${keep ? "保持原视频" : "生效"}`}"></div>`).join("") +
-    S.d.vseg.cuts.map((f, j) => `<i class="vseg-cut" data-j="${j}" style="left:${fx(f)}%" title="${en ? `Cut at frame ${f}. Drag to move, double-click to delete` : `切点：第 ${f} 帧。拖动改位置，双击删除`}"></i>`).join("") : "";
+  const tr = $("#vsegTrack");                                        // 「原视频」轨（2026-12-05）：一直显示；点一段 = 选中（Ctrl+B 切原视频，07j-cliptrack.js）
+  tr.hidden = false;
+  tr.innerHTML = `<span class="vseg-lbl">${T("原视频")}</span>` + segs.map(([a, b, keep], k) =>
+    `<div class="vseg-seg ${keep ? "kept" : ""} ${k === cur ? "on" : ""} ${S.clipFocus === "vseg" && S.vsegSel === k ? "vsel" : ""}" data-k="${k}" style="left:${fx(a)}%;width:${Math.max(fx(b) - fx(a), 0.5)}%" title="${en ? `Original video, frames ${a}–${b}: ${keep ? "keep original" : "edits apply"}. Click to select, Ctrl+B cuts at the playhead` : `原视频第 ${a}–${b} 帧：${keep ? "保持原视频" : "生效"}。点一下选中，Ctrl+B 在播放头切开`}"></div>`).join("") +
+    (S.d.vseg ? S.d.vseg.cuts : []).map((f, j) => `<i class="vseg-cut" data-j="${j}" style="left:${fx(f)}%" title="${en ? `Cut at frame ${f}. Drag to move, double-click to delete` : `切点：第 ${f} 帧。拖动改位置，双击删除`}"></i>`).join("");
 }
 function vsegMarkCur() {                                             // 换帧时只改「当前段」的描边
   if (!S.d || !S.d.vseg) return;

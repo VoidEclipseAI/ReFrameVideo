@@ -303,7 +303,7 @@ function ghostFrames(o, orig = false) {
     ghostCache[key] = lazyFrames(i => {
       const j = tm ? tm[i] : i;                                     // 图片按原视频帧号取（服务端缓存不用变）
       if (j < o.start || j > o.end) return null;
-      return previewImage(`/api/p/${pid}/ghost/${o.id}/${j}.png?a=${o.alpha || ""}&e=${o.edge || "sam"}&g=${o.grow ?? 0}&r=${rev()}&m=${(o.medits || {})[j] || 0}&c=${crop}&k=${cl}&split=${encodeURIComponent(split)}`, i);
+      return previewImage(`/api/p/${pid}/ghost/${o._inst_of || o.id}/${j}.png?a=${o.alpha || ""}&e=${o.edge || "sam"}&g=${o.grow ?? 0}&r=${rev()}&m=${(o.medits || {})[j] || 0}&c=${crop}&k=${cl}&split=${encodeURIComponent(split)}`, i);
     }, S.d.n);
   }
 

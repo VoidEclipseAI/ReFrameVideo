@@ -38,6 +38,7 @@ import engine as ENG
 import images as IM
 import mentions as MN
 import motionmask as MM
+import clips as CL
 import retime as RT
 import refedit as RE
 import refgen as RG
@@ -225,7 +226,7 @@ def start_job(fn, name=None, pid=None):
 
 # ---------- 项目 ----------
 
-API_VERSION = 270       # 前端会检查：服务端比页面旧时提示重启
+API_VERSION = 272       # 前端会检查：服务端比页面旧时提示重启
 
 
 @app.get("/api/info")
@@ -1650,10 +1651,18 @@ def overlay(pid: str, vid: str, i: int, lift: str = "", tint: int = 0, sel: str 
     rgba = None
     k = p.pw() / p.data["w"]                                        # 预览分辨率 / 原画面
     S = np.diag([k, k, 1.0])
-    for o in p.objects_in(vid):
+    objs = []
+    for o in p.objects_in(vid):                                     # 图层片段（clips.py）：本体按每个片段分身画（自己的时间、自己的位置）
+        objs.append(o)
+        if tint and not o.get("parent_id") and o.get("clips") is not None:
+            objs += [x for g in p.clip_instances(o) for x in g]
+    for o in objs:
         if o.get("prefill") or o.get("protect"):
             continue
         is_lift = o["id"] in lifted and not p.src_of(o) and not p.is_dup(o)   # 导入素材 / 复制的图层没有原位置：不画空洞
+        root = o if not o.get("parent_id") or o.get("_clip") else p.obj(o["parent_id"])
+        if not is_lift and not o.get("_clip") and root.get("clips") is not None:
+            continue                                               # 分了片段的图层自己：本体在分身上画
         tm = p.time_map(o)
         j = tm[i] if tm else i                                     # 调速过的：洞按原时间（第 i 帧），本体按调速后的（第 j 帧）
         if not (o["start"] <= (i if is_lift else j) <= o["end"]):
@@ -1669,7 +1678,7 @@ def overlay(pid: str, vid: str, i: int, lift: str = "", tint: int = 0, sel: str 
             rgba[m] = np.concatenate([np.repeat(checker, 3, 2), np.full((*m.shape, 1), 255, np.uint8)], 2)[m]
         else:
             mm = m
-            if not is_identity(o.get("tf")):                       # 移动 / 缩放 / 旋转过：遮罩跟着走
+            if not is_identity(o.get("tf")) or o.get("_clip"):     # 移动 / 缩放 / 旋转过（片段分身：按它自己的位置）：遮罩跟着走
                 M = (S @ np.vstack([p.layer_matrix(o), [0, 0, 1]]) @ np.linalg.inv(S))[:2].astype(np.float32)
                 mm = cv2.warpAffine(m.astype(np.uint8), M, (m.shape[1], m.shape[0]), flags=cv2.INTER_NEAREST) > 0
             rgba[mm] = (*hex_rgb(o["color"]), 90)
@@ -2048,7 +2057,7 @@ def merge_objs(pid: str, body: dict = Body(...)):
     if any(o.get("motion") for o in os_):
         raise HTTPException(400, "运动蒙版不能合并（关键帧会丢）")
     if any(p.time_map(o) is not None or p.is_dup(o) for o in os_):
-        raise HTTPException(400, "调速过的图层、复制的图层不能合并（时间和原位置空区会对不上）")
+        raise HTTPException(400, "分了片段的图层、复制的图层不能合并（时间和原位置空区会对不上）")
     if len({p.src_of(o) for o in os_}) > 1:
         raise HTTPException(400, "导入的素材只能和同一份素材的图层合并（颜色来源不同）")
     parents = {o.get("parent_id") for o in os_}
@@ -2414,33 +2423,41 @@ async def set_frame_edits(pid: str, oid: str, i: int, request: Request):
 
 
 LAYER_FIELDS = ("name", "tf", "z", "opacity", "visible", "locked", "off", "edge", "grow", "box_ext", "ext_masks", "keep_masks", "hole_prefill",
-                "face_protect", "track", "desc", "retime") + MASK_OPTS + PROJ.CLEAN_OPTS
+                "face_protect", "track", "desc", "clips", "clip_pad") + MASK_OPTS + PROJ.CLEAN_OPTS
 
 
-def _clean_retime(p, o, rt):
-    """图层调速（retime.py）校验：只有普通的根图层能调速（部位跟父图层走；蒙版图层没有「原视频里的动作」）。不合格抛 400。"""
-    if rt and (o.get("parent_id") or any(o.get(k) for k in ("shape", "motion", "prefill", "protect", "bgswap"))):
-        raise HTTPException(400, "这个图层不能调速（部位跟着所在的图层走；蒙版图层没有动作）")
+def _clean_clips(p, o, item):
+    """图层片段（clips.py）校验：只有普通的根图层能分片段（部位跟父图层走；蒙版图层没有「原视频里的动作」）。不合格抛 400。
+    返回 (规整后的 clips（None = 照原时间）, clip_pad)。"""
+    cl, pad = item.get("clips", o.get("clips")), item.get("clip_pad", o.get("clip_pad") or 0)
+    if cl is not None and (o.get("parent_id") or any(o.get(k) for k in ("shape", "motion", "prefill", "protect", "bgswap"))):
+        raise HTTPException(400, "这个图层不能分片段（部位跟着所在的图层走；蒙版图层没有动作）")
     try:
-        return RT.clean(rt, p.data["n"], int(o.get("start") or 0), int(o["end"]) if o.get("end") is not None else None)
-    except ValueError as e:
+        pad = int(round(float(pad or 0)))
+        if not 0 <= pad <= 2000:
+            raise ValueError("放完后重绘框外扩要在 0–2000 像素之间")
+        return CL.clean(cl, p.data["n"], int(o.get("start") or 0), int(o["end"]) if o.get("end") is not None else p.data["n"] - 1), pad
+    except (TypeError, ValueError) as e:
         raise HTTPException(400, str(e))
 
 
 def _set_fields(p, o, item):
     """把 item 里的图层字段写进 o。运动蒙版改了 track：按它重新生成遮罩（不合格抛 400）；别的图层不收 track / desc。
-    retime：校验后写进去，等于不调速时删掉这个字段。"""
+    clips / clip_pad：校验后写进去，等于照原时间时删掉 clips 这个字段。"""
+    if "clips" in item or "clip_pad" in item:
+        cl, pad = _clean_clips(p, o, item)
+        if cl is None:
+            o.pop("clips", None)
+        else:
+            o["clips"] = cl
+        if pad:
+            o["clip_pad"] = pad
+        else:
+            o.pop("clip_pad", None)
     for k in LAYER_FIELDS:
-        if k not in item:
+        if k not in item or k in ("clips", "clip_pad"):
             continue
         if k in ("track", "desc") and not o.get("motion"):
-            continue
-        if k == "retime":
-            rt = _clean_retime(p, o, item[k])
-            if rt:
-                o["retime"] = rt
-            else:
-                o.pop("retime", None)
             continue
         if k == "track":
             if item[k] != o.get("track"):
@@ -2481,8 +2498,8 @@ def update_layers(pid: str, body: dict = Body(...)):
                 MM.clean_track(item["track"], p.data["n"], p.data["w"], p.data["h"])
             except ValueError as e:
                 raise HTTPException(400, str(e))
-        if "retime" in item:                              # 图层调速同上：先检查
-            _clean_retime(p, o, item["retime"])
+        if "clips" in item or "clip_pad" in item:          # 图层片段同上：先检查
+            _clean_clips(p, o, item)
     for item in items:
         o = p.obj(item["id"])
         warm = any(k in item and item[k] != o.get(k) for k in ("edge", "grow"))

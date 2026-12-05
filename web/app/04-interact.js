@@ -35,7 +35,7 @@ function alphaData(o, i) {
   return alphaCache.get(key);
 }
 function hitLocal(p) {   // 返回 id；null = 没点中；undefined = 图层帧还没加载好，判断不了
-  for (const o of layersFrontToBack()) {
+  for (const o of layersFrontToBack().flatMap((x) => (clipViews(x) || [x]).slice().reverse())) {   // 分了片段的：每个片段一份，上面的行先判断
     if (!o.visible || !bodyOn(o, S.i)) continue;                     // 调速过的：按这一帧显示的原视频帧
     const a = alphaData(o, S.i);
     if (!a) return undefined;
@@ -72,7 +72,7 @@ $("#stage").addEventListener("pointerdown", async (e) => {
   if (motionDown(e)) return;                                      // 运动蒙版的框 / 把手 / 关键帧点
   S.pdown = true;
   const m0 = toVideo(e), handle = e.target.dataset?.h;
-  const sel = selected().filter((o) => o.visible && bodyOn(o, S.i));
+  const sel = editTargets(selected(), S.i).filter((o) => o.visible && bodyOn(o, S.i));   // 分了片段的：拖的是选中的那个片段（自己的位置）
   const xspan = e.target.dataset?.xs, xside = e.target.dataset?.x;
   if ((xspan || xside) && sel.length === 1 && !sel[0].locked && curExt(sel[0])) {   // 拖主体扩绘区的箭头 / 拉开那条边的范围两头：拖的是一份拷贝，松手才存
     const o = sel[0], m = { ...curExt(o) }, base = extRect(o, S.i).base;
@@ -82,14 +82,15 @@ $("#stage").addEventListener("pointerdown", async (e) => {
   }
   if (handle && sel.length === 1) return startDrag(handle, sel, m0, e);
   if (sel.some((o) => inside(m0, polygon(o, S.i)))) {             // 在选中主体的框里：直接移动
-    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) return startDrag("move", selected(), m0, e);
+    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) return startDrag("move", sel, m0, e);
   }
-  const id = await hitTest(m0);
+  const hid = await hitTest(m0), id = baseId(hid);
   const add = e.shiftKey || e.ctrlKey || e.metaKey;                // 和图层列表一样：Shift / Ctrl 加选
   if (!id) { if (!add) select(null); return; }
   if (add) return select(id, true);
   if (!S.sel.has(id)) select(id);
-  if (S.pdown) startDrag("move", selected(), m0, e);              // 命中检测返回前鼠标已松开：只选中，不开始拖动
+  if (hid !== id) { S.clipSel = { oid: id, cid: hid.split("@")[1] }; renderLayers(); }   // 点中的是某个片段：选中这个片段
+  if (S.pdown) startDrag("move", editTargets(selected(), S.i), m0, e);   // 命中检测返回前鼠标已松开：只选中，不开始拖动
 });
 
 function startDrag(kind, os, m0, e) {
@@ -98,7 +99,8 @@ function startDrag(kind, os, m0, e) {
   if (!os.length) return;
   const o = os[0], b = frameBox(o, S.i);
   if (o.parent_id && kind !== "move") m0 = invert(obj(o.parent_id), m0);
-  S.drag = { kind, os, m0, before: os.map(snap), tf0: os.map((x) => ({ ...x.tf })), box: b };
+  S.drag = { kind, os, m0, before: os.map((x) => snap(x._base || x)), tf0: os.map((x) => ({ ...x.tf })), box: b };   // 片段分身：撤销记它的图层（clips）
+  for (const x of os) if (x._clip && x.tf === x._base.tf) x.tf = { ...x.tf };   // 片段还没有自己的位置：拖的是一份拷贝，不改图层的
   if (kind === "rot") {
     S.drag.pivot = apply(o, at(b, 0.5, 0.5));
     if (o.parent_id) S.drag.pivot = invert(obj(o.parent_id), S.drag.pivot);
@@ -192,7 +194,11 @@ addEventListener("pointerup", () => {
   const D = S.drag;
   if (!D) return;
   S.drag = null;
-  const after = D.os.map(snap);
+  for (const x of D.os) if (x._clip) {                             // 片段分身：变换写回这个片段（图层的 clips）
+    const o = x._base, tf = { x: x.tf.x, y: x.tf.y, sx: x.tf.sx, sy: x.tf.sy, rot: x.tf.rot };
+    o.clips = (o.clips || []).map((c) => (c.id === x._clip.id ? { ...c, tf } : c));
+  }
+  const after = D.os.map((x) => snap(x._base || x));
   if (JSON.stringify(after) === JSON.stringify(D.before)) return draw();
   const label = { move: T("移动"), rot: T("旋转") }[D.kind] || T("缩放");
   S.undo.push({ before: D.before, after, label });
@@ -223,6 +229,7 @@ function drawTimeline() {
   $("#playhead").style.left = fx(S.fi ?? S.i) + "%";
   if (typeof vsegMarkCur === "function") vsegMarkCur();
   if (typeof renderTlPanel === "function") renderTlPanel();        // 「时间」组的时间轴面板（07i-vseg.js）
+  if (typeof renderClipProps === "function") { const os = selected(); renderClipProps(os.length === 1 ? os[0] : null); }   // 分割 / 定格按钮跟着播放头（07j-cliptrack.js）
   $("#rangeText").textContent = T`帧范围 ${S.start}–${S.end} · ${((S.end - S.start + 1) / S.d.fps).toFixed(2)} s`;
 }
 function trackFrame(e) {
@@ -311,6 +318,7 @@ addEventListener("keydown", (e) => {
   if (S.shape && shapeKey(e, ctrl)) return;
   if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (ctrl && e.key.toLowerCase() === "y") { e.preventDefault(); return redo(); }
+  if (!still && typeof clipKey === "function" && clipKey(e, ctrl)) return;   // 片段：Ctrl+B 分割、Delete 删除片段（07j-cliptrack.js）
   if (ctrl && !e.shiftKey && e.key.toLowerCase() === "d") {        // 复制图层（07h-retime.js）
     e.preventDefault();
     if (selected().length === 1 && !still) duplicateLayer(selected()[0]);
@@ -355,7 +363,7 @@ addEventListener("keydown", (e) => {
     const os = selected().filter((o) => !o.locked);
     if (!os.length) return still ? null : e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" ? step(1) : null;
     const n = e.shiftKey ? 10 : 1, [dx, dy] = arrows[e.key];
-    return commit(os, (o) => { o.tf.x += dx * n; o.tf.y += dy * n; }, T("微调"));
+    return commit(os, (o0) => withClipTf(o0, (o) => { o.tf.x += dx * n; o.tf.y += dy * n; }), T("微调"));
   }
   if (!ctrl && (e.key === "h" || e.key === "H")) {
     const os = selected();

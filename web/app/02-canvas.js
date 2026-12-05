@@ -15,8 +15,8 @@ function frameReady(vid, i) {
   let complete = ready(S.cache[vid][i]);
   if (S.compare) return complete;
   // Do not short-circuit: request every resource for this frame together.
-  for (const o0 of vsegKept(i) ? [] : objs()) {                    // 视频分段「保持原视频」的帧：只显示原视频，不等图层
-    const o = effObj(o0);                                          // 首帧 / 尾帧：蒙版字段用这张图的单图覆盖值
+  for (const o0 of vsegKept(i) ? [] : objs().flatMap((x) => [x, ...(clipViews(x) || [])])) {   // 视频分段「保持原视频」的帧：只显示原视频，不等图层；片段分身也要等
+    const o = o0._clip ? o0 : effObj(o0);                          // 首帧 / 尾帧：蒙版字段用这张图的单图覆盖值
     if (!(o.visible || S.bgVisible)) continue;
     if (!ready(ghostFrames(o)[i])) complete = false;
     if (S.bgVisible && isHole(o) && (!ready(ghostFrames(o, true)[i]) || !ready(holeSamFrames(o)[i]))) complete = false;
@@ -253,7 +253,8 @@ function drawLayers() {
   const k = r.w / S.d.w;
   // 调整抠图时所有图层回到原位、不挖洞：只看这一帧原画面 + 正在改的抠图，清楚看到抠进了什么；保存 / 退出后恢复
   const kept = vsegKept(S.fi);                                     // 视频分段「保持原视频」的帧：不画图层、不挖洞
-  const list = S.refine || kept ? [] : layersFrontToBack().slice().reverse().map(effObj).filter(o=>layerVisible(o));   // 从后往前画
+  const list = S.refine || kept ? [] : layersFrontToBack().slice().reverse().map(effObj).filter(o=>layerVisible(o))   // 从后往前画
+    .flatMap((o) => clipViews(o) || [o]);                          // 分了片段的图层：每个片段各画一份（自己的时间、自己的位置）
   const holes = S.bgVisible && !S.refine && !kept ? objs().map(effObj).filter(isHole) : [];
 
   const ids = new Set([...list.map((o) => o.id), "holes"]);
@@ -291,8 +292,9 @@ function drawLayers() {
     el.style.transformOrigin = "0 0";
     el.style.transform = `matrix(${xAxis[0]-origin[0]},${xAxis[1]-origin[1]},${yAxis[0]-origin[0]},${yAxis[1]-origin[1]},${origin[0]*k},${origin[1]*k})`;
     el.style.opacity = o.opacity ?? 1;
-    el.classList.toggle("sel", S.sel.has(o.id));
-    el.classList.toggle("hover", S.hover === o.id && !S.sel.has(o.id));
+    const on = S.sel.has(baseId(o.id)) && (!o._clip || !S.clipSel || S.clipSel.cid === o._clip.id);
+    el.classList.toggle("sel", on);
+    el.classList.toggle("hover", S.hover === o.id && !on);
   }
 }
 
@@ -583,9 +585,9 @@ function drawGizmo() {
   const k = r.w / S.d.w;
   const pts = (ps) => ps.map((p) => `${p[0] * k},${p[1] * k}`).join(" ");
   let html = "";
-  const h = S.hover && !S.sel.has(S.hover) ? obj(S.hover) : null;
+  const sel = editTargets(selected(), S.fi ?? S.i).filter((o) => o.visible && bodyOn(o, S.fi ?? S.i));   // 分了片段的：选中的那个片段（这一帧不在 = 最上面的）
+  const h = S.hover && !sel.some((o) => o.id === S.hover) ? viewOf(S.hover) : null;
   if (h && h.visible && bodyOn(h, S.fi ?? S.i)) html += `<polygon class="hoverbox" points="${pts(polygon(h, (S.fi ?? S.i)))}"/>`;
-  const sel = selected().filter((o) => o.visible && bodyOn(o, S.fi ?? S.i));        // 调速过的：按这一帧显示的原视频帧
   for (const o of sel) html += `<polygon class="box ${o.locked ? "locked" : ""}" points="${pts(polygon(o, (S.fi ?? S.i)))}"/>`;
   for (const o of selected().filter((o) => o.shape && !o.motion && !o.off && (S.fi ?? S.i) >= o.start && (S.fi ?? S.i) <= o.end))   // 选中的固定蒙版（本来隐藏）：画出轮廓，方便找到它
     html += `<polygon class="box locked" points="${pts(polygon(o, (S.fi ?? S.i)))}"/>`;

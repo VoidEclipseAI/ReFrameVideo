@@ -1,0 +1,226 @@
+// 视频 PS 前端 7j：时间轴上的片段轨道（2026-12-05 用户定，像剪映）。数据和计算在 07h-retime.js / 服务端 app/clips.py。
+// 每个普通图层一条轨道，里面是它的片段；同一个图层的片段可以重叠，重叠的放在不同的行（行号小的盖在上面）。
+// - 点片段 = 选中（图层也选中）；拖中间 = 挪时间（上下拖 = 换行）；拖两端 = 截取（留下的帧位置不变）。
+// - Ctrl+B = 在播放头分割（选中了「原视频」轨就切原视频）；Delete = 删除选中的片段（焦点在时间轴上时）。
+// - 「时间」面板：选中片段的开始帧 / 结束帧 / 原视频从第几帧 / 速度 / 倒放 / 第几行、分割、定格、删除片段。
+// 图层没有 clips 时当成一个照原时间的片段（id "c0"），第一次编辑时才写进图层。
+// 片段自己的位置（tf）在画面上拖改是第三期；这里只显示「自己的位置」。
+
+const CL_ROW_H = 12, CL_ROW_GAP = 2;
+const clNewId = () => Math.random().toString(16).slice(2, 8);
+const clR9 = (x) => Math.round(x * 1e9) / 1e9;
+function clList(o) {                                                 // 图层的片段（没有 = 一个照原时间的片段）
+  return o.clips ? o.clips : [{ id: "c0", at: o.start, len: o.end - o.start + 1, src: o.start, speed: 1, ph: 0, rev: false, row: 0 }];
+}
+const clLast = (c) => clipFrame(c, c.at + c.len - 1);
+function clValid(o, c) {                                             // 用到的原视频帧都在图层里、长度至少 1 帧（同服务端 clips.clean）
+  if (!(c.len >= 1)) return false;
+  const a = c.src, b = clLast(c);
+  return a >= o.start && a <= o.end && b >= o.start && b <= o.end;
+}
+function clCutStart(c, d) {                                          // 左端往右挪 d 帧（负数 = 往左拉长），留下的帧位置不变
+  const p = (c.ph || 0) + d * c.speed, u = Math.floor(p + 1e-6);
+  return { ...c, at: c.at + d, len: c.len - d, src: c.rev ? c.src - u : c.src + u, ph: c.speed ? clR9(Math.max(0, p - u)) : 0 };
+}
+function clFitLen(o, c) {                                            // 长度超出图层的帧：缩到刚好合法
+  c = { ...c, len: Math.max(1, Math.round(c.len)) };
+  while (c.len > 1 && !clValid(o, c)) c.len--;
+  return c;
+}
+function clFitRow(list, c, want) {                                   // 想放的行有重叠：往下找第一行没有重叠的
+  const hit = (r) => list.some((x) => x.id !== c.id && x.row === r && x.at < c.at + c.len && c.at < x.at + x.len);
+  for (let r = Math.max(0, want); r < 32; r++) if (!hit(r)) return r;
+  return Math.max(0, Math.min(31, want));
+}
+const clRows = (o) => Math.max(1, ...clList(o).map((c) => c.row + 1));
+function clSel(o) {                                                  // 选中的片段（这个图层的）；没有 = null
+  if (!o || !S.clipSel || S.clipSel.oid !== o.id) return null;
+  return clList(o).find((c) => c.id === S.clipSel.cid) || null;
+}
+function clAtPlayhead(o, t = S.fi ?? S.i) {                          // 播放头这一帧最上面的那个片段
+  return clList(o).filter((c) => t >= c.at && t < c.at + c.len).sort((a, b) => a.row - b.row)[0] || null;
+}
+function clSave(o, list, label, sel) {                               // 存（能撤销）；sel = 之后选中的片段 id
+  if (list.some((c) => !clValid(o, c))) return setLog(T("片段用到的原视频帧超出了这个图层"), true);
+  if (sel !== undefined) S.clipSel = sel ? { oid: o.id, cid: sel } : null;
+  rtEdit({ clips: list.map((c) => ({ ...c })) }, label, o);
+}
+const clReplace = (o, c) => clList(o).map((x) => (x.id === c.id ? c : x));
+function clLabel(c) {
+  const en = uiLanguage === "en";
+  if (c.speed === 0) return T("定格");
+  return (c.speed !== 1 ? `${+c.speed.toFixed(3)}×` : "") + (c.rev ? (en ? " rev" : " 倒放") : "");
+}
+
+// ---------- 轨道 ----------
+function clipBar(o) {
+  const list = clList(o), rows = clRows(o), sel = clSel(o), en = uiLanguage === "en";
+  const h = rows * CL_ROW_H + (rows - 1) * CL_ROW_GAP, sp = bodySpan(o);
+  const blocks = list.map((c) => {
+    const a = Math.max(0, c.at), b = Math.min(S.d.n - 1, c.at + c.len - 1);
+    if (a > b) return "";
+    const top = c.row * (CL_ROW_H + CL_ROW_GAP), lab = clLabel(c);
+    const tip = en ? `${o.name}: frames ${c.at}–${c.at + c.len - 1}, source ${c.src}${c.speed ? "–" + clLast(c) : ""}${lab ? " · " + lab : ""}. Drag to move (up / down = row), drag the ends to trim, Ctrl+B splits at the playhead`
+      : `${o.name}：第 ${c.at}–${c.at + c.len - 1} 帧，原视频 ${c.src}${c.speed ? "–" + clLast(c) : ""}${lab ? " · " + lab : ""}。拖动 = 挪时间（上下拖换行），拖两端 = 截取，Ctrl+B 在播放头分割`;
+    return `<div class="seg clip${c.speed === 0 ? " hold" : ""}${sel && sel.id === c.id ? " csel" : ""}" data-cid="${esc(c.id)}" style="left:${fx(a)}%;width:${Math.max(fx(b) - fx(a), 0.5)}%;top:${top}px;height:${CL_ROW_H}px;background:${o.color}" title="${esc(tip)}">` +
+      `<span class="bar-nm">${esc(o.name)}${lab ? ` · ${esc(lab)}` : ""}${c.tf ? " ✥" : ""}</span><i class="ch" data-e="start"></i><i class="ch" data-e="end"></i></div>`;
+  }).join("");
+  const tip = sp ? (en ? `${o.name}: frames ${sp[0]}–${sp[1]}` : `${o.name}：第 ${sp[0]}–${sp[1]} 帧`) : o.name;
+  return `<div class="bar cbar ${S.sel.has(o.id) ? "sel" : ""}" data-oid="${o.id}" style="height:${h}px" title="${esc(tip)}">${blocks}</div>`;
+}
+
+let clDragged = false;
+$("#objBars").addEventListener("click", (e) => { if (clDragged) { clDragged = false; e.stopPropagation(); } }, true);
+$("#objBars").addEventListener("mousedown", (e) => {
+  const el = e.target.closest(".clip"), bar = el && el.closest(".bar"), o = bar && obj(bar.dataset.oid);
+  if (!el || !o || !S.d || e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  const list = clList(o), c0 = list.find((c) => c.id === el.dataset.cid);
+  if (!c0) return;
+  S.clipFocus = "clip";
+  if (!S.sel.has(o.id) || S.sel.size > 1) select(o.id);
+  S.clipSel = { oid: o.id, cid: c0.id };
+  renderLayers(); draw();
+  const bel = $(`#objBars .bar[data-oid="${o.id}"]`), blk = bel && bel.querySelector(`.clip[data-cid="${CSS.escape(c0.id)}"]`);
+  if (!bel || !blk) return;
+  const r = bel.getBoundingClientRect(), n = S.d.n, x0 = e.clientX, y0 = e.clientY;
+  const edge = e.target.closest(".ch") ? e.target.closest(".ch").dataset.e : "move";
+  const df = (ev) => Math.round((ev.clientX - x0) / r.width * (n - 1));
+  const show = (c) => {
+    const a = Math.max(0, c.at), b = Math.min(n - 1, c.at + c.len - 1);
+    blk.style.left = fx(a) + "%"; blk.style.width = Math.max(fx(b) - fx(a), 0.5) + "%";
+    blk.style.top = c.row * (CL_ROW_H + CL_ROW_GAP) + "px";
+  };
+  const say = (c) => setLog(uiLanguage === "en" ? `${o.name}: frames ${c.at}–${c.at + c.len - 1}, source ${c.src}–${clLast(c)}`
+    : `${o.name}：第 ${c.at}–${c.at + c.len - 1} 帧，原视频 ${c.src}–${clLast(c)}`);
+  let moved = false, cur = null;
+  const move = (ev) => {
+    if (!moved && Math.abs(ev.clientX - x0) < 3 && Math.abs(ev.clientY - y0) < 4) return;
+    moved = true;
+    const d = df(ev);
+    if (edge === "move") {
+      const row = Math.max(0, Math.min(31, c0.row + Math.round((ev.clientY - y0) / (CL_ROW_H + CL_ROW_GAP))));
+      cur = { ...c0, at: Math.max(-(n - 1), Math.min(n - 1, c0.at + d)), row };
+    } else if (edge === "start") {
+      let k = Math.min(d, c0.len - 1);                               // 往右最多留 1 帧；往左拉长到图层的头为止
+      while (k < 0 && !clValid(o, clCutStart(c0, k))) k++;
+      cur = clCutStart(c0, k);
+    } else {
+      cur = clFitLen(o, { ...c0, len: Math.max(1, c0.len + d) });
+    }
+    show(cur); say(cur);
+  };
+  const up = () => {
+    removeEventListener("mousemove", move); removeEventListener("mouseup", up);
+    if (!moved || !cur) return;
+    clDragged = true; setTimeout(() => { clDragged = false; }, 0);
+    if (edge === "move") cur.row = clFitRow(list, cur, cur.row);
+    clSave(o, clReplace(o, cur), edge === "move" ? T("片段：移动") : T("片段：截取"), cur.id);
+  };
+  addEventListener("mousemove", move); addEventListener("mouseup", up);
+});
+// 点时间轴 / 「时间」面板以外的地方：Delete 不再删片段（删图层照旧）
+addEventListener("mousedown", (e) => {
+  if (!e.target.closest?.("#objBars .clip, #vsegTrack, #timePanel, #vsegPanel")) S.clipFocus = null;
+}, true);
+
+// ---------- 操作 ----------
+function clSplit(o, t = S.fi ?? S.i) {                               // 在第 t 帧把（选中的 / 播放头上最上面的）片段切成两段
+  const c = clSel(o) && t > clSel(o).at && t < clSel(o).at + clSel(o).len ? clSel(o) : clAtPlayhead(o, t);
+  if (!c || t <= c.at) return setLog(T("播放头不在这个图层的片段中间：换一帧再分割"), true);
+  const c2 = { ...clCutStart(c, t - c.at), id: clNewId() };
+  clSave(o, [...clReplace(o, { ...c, len: t - c.at }), c2], T("片段：分割"), c2.id);
+}
+function clFreeze(o, t = S.fi ?? S.i) {                              // 在第 t 帧停住 1 秒：分割、插一个定格片段、后半段往后挪
+  const c = clSel(o) && t >= clSel(o).at && t < clSel(o).at + clSel(o).len ? clSel(o) : clAtPlayhead(o, t);
+  if (!c) return setLog(T("播放头不在这个图层的片段里：换一帧再定格"), true);
+  if (c.speed === 0) return setLog(T("这已经是定格片段了"), true);
+  const L = Math.max(1, Math.round(S.d.fps || 24)), f = clipFrame(c, t);
+  const hold = { id: clNewId(), at: t, len: L, src: f, speed: 0, ph: 0, rev: false, row: c.row, ...(c.tf ? { tf: c.tf } : {}) };
+  let list = clReplace(o, { ...c, len: t - c.at }).filter((x) => x.len >= 1);
+  if (t <= c.at) list = list.filter((x) => x.id !== c.id);
+  list.push(hold);
+  const rest = { ...clCutStart(c, t - c.at), id: clNewId() };
+  list.push({ ...rest, at: rest.at + L });
+  clSave(o, list, T("片段：定格"), hold.id);
+}
+function clDelete(o) {
+  const c = clSel(o);
+  if (!c) return;
+  clSave(o, clList(o).filter((x) => x.id !== c.id), T("片段：删除"), null);
+}
+function clipKey(e, ctrl) {                                          // 04-interact.js 的快捷键先问这里；处理了返回 true
+  if (ctrl && !e.shiftKey && e.key.toLowerCase() === "b") {
+    e.preventDefault();
+    if (S.clipFocus === "vseg") { $("#vsegCut").click(); return true; }
+    const os = selected();
+    if (os.length === 1 && canRetime(os[0])) clSplit(os[0]);
+    else setLog(T("先选中一个图层（或时间轴上的一个片段）再分割"), true);
+    return true;
+  }
+  if (!ctrl && (e.key === "Delete" || e.key === "Backspace") && S.clipFocus === "clip") {
+    const o = S.clipSel && obj(S.clipSel.oid);
+    if (o && clSel(o)) { e.preventDefault(); clDelete(o); return true; }
+  }
+  return false;
+}
+
+// ---------- 「时间」面板：选中片段的属性（renderTimePanel 末尾调用） ----------
+function renderClipProps(o) {
+  const ok = o && canRetime(o) && S.d, c = ok ? clSel(o) || clAtPlayhead(o) : null;
+  $("#clipProps").hidden = !c;
+  if (!c) return;
+  if (!clSel(o)) S.clipSel = { oid: o.id, cid: c.id };              // 没点过片段：默认是播放头上的那个
+  const en = uiLanguage === "en", k = clList(o).indexOf(c);
+  $("#clipHead").textContent = en ? `Clip ${k + 1} of ${clList(o).length}` : `片段 ${k + 1} / ${clList(o).length}`;
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  set("#clAt", c.at); set("#clEnd", c.at + c.len - 1); set("#clSrc", c.src); set("#clRow", c.row + 1);
+  $("#clSrc").min = o.start; $("#clSrc").max = o.end;
+  const hold = c.speed === 0;
+  $("#clSpeedRow").style.display = hold ? "none" : "";
+  $("#clRevRow").style.display = hold ? "none" : "";
+  if (!hold) set("#clSpeed", c.speed);
+  $("#clRev").checked = !!c.rev;
+  const t = S.fi ?? S.i;
+  $("#clSplit").disabled = !(t > c.at && t < c.at + c.len);
+  $("#clFreeze").disabled = hold || !(t >= c.at && t < c.at + c.len);
+}
+function clEditSel(fn, label) {
+  const o = selected()[0], c = o && clSel(o);
+  if (!c) return;
+  const nc = fn(c);
+  if (!nc) return renderTimePanel();
+  clSave(o, clReplace(o, nc), label, nc.id);
+}
+const clNum = (id) => { const v = Math.round(+$(id).value); return Number.isFinite(v) ? v : null; };
+$("#clAt").onchange = () => clEditSel((c) => { const v = clNum("#clAt"); return v === null ? null : { ...c, at: v }; }, T("片段：移动"));
+$("#clEnd").onchange = () => { const o = selected()[0]; clEditSel((c) => { const v = clNum("#clEnd"); return v === null ? null : clFitLen(o, { ...c, len: Math.max(1, v - c.at + 1) }); }, T("片段：截取")); };
+$("#clSrc").onchange = () => { const o = selected()[0]; clEditSel((c) => { const v = clNum("#clSrc"); if (v === null) return null;
+  const nc = clFitLen(o, { ...c, src: Math.max(o.start, Math.min(o.end, v)), ph: 0 }); return clValid(o, nc) ? nc : null; }, T("片段：原视频起点")); };
+$("#clSpeed").onchange = () => { const o = selected()[0]; clEditSel((c) => {
+  const sp = Math.round(Math.min(4, Math.max(0.25, +$("#clSpeed").value || 1)) * 1000) / 1000;
+  if (!c.speed || sp === c.speed) return null;
+  return clFitLen(o, { ...c, speed: sp, ph: 0, len: Math.max(1, Math.round(c.len * c.speed / sp)) }); }, T("片段：速度")); };
+$("#clRev").onchange = () => { const o = selected()[0]; clEditSel((c) => clFitLen(o, { ...c, rev: !c.rev, src: clLast(c), ph: 0 }), T("片段：倒放")); };
+$("#clRow").onchange = () => { const o = selected()[0]; clEditSel((c) => { const v = clNum("#clRow"); if (v === null) return null;
+  const want = Math.max(0, Math.min(31, v - 1)); return { ...c, row: clFitRow(clList(o), c, want) }; }, T("片段：换行")); };
+$("#clSplit").onclick = () => { const o = selected()[0]; if (o && canRetime(o)) clSplit(o); };
+$("#clFreeze").onclick = () => { const o = selected()[0]; if (o && canRetime(o)) clFreeze(o); };
+$("#clDel").onclick = () => { const o = selected()[0]; if (o) clDelete(o); };
+$("#rtClips").addEventListener("click", (e) => {                     // 点片段列表里的一行 = 选中这个片段
+  const row = e.target.closest("[data-cid]"), o = selected()[0];
+  if (!row || !o) return;
+  S.clipSel = { oid: o.id, cid: row.dataset.cid };
+  S.clipFocus = "clip";
+  renderLayers();
+});
+
+// ---------- 「原视频」轨（视频分段）：点一段 = 选中它（Ctrl+B 切原视频） ----------
+$("#vsegTrack").addEventListener("mousedown", (e) => {
+  if (!S.d || e.button !== 0 || e.target.closest(".vseg-cut")) return;
+  const seg = e.target.closest(".vseg-seg");
+  S.clipFocus = "vseg";
+  S.vsegSel = seg ? +seg.dataset.k : null;
+  S.clipSel = null;
+  renderVseg();
+}, true);

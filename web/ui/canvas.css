@@ -341,3 +341,15 @@ body.img-cmp #imgBox { cursor: col-resize; }
 #objBars .mk { position: absolute; top: 1px; width: 9px; height: 9px; margin-left: -5px; background: #fff; border: 1px solid #333; transform: rotate(45deg); cursor: ew-resize; z-index: 1; }
 #objBars .mk.eased { background: #ffc07a; }
 #objBars .rtcut { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -2px; background: #fff; border: 1px solid #333; cursor: ew-resize; z-index: 1; }   /* 分段变速的切点 */
+
+/* 片段轨道（07j-cliptrack.js）：每个片段一块，重叠的放在不同行（行内 top / height）；选中的片段描黄边，两端把手 = 截取 */
+#objBars .cbar { cursor: default; }
+#objBars .cbar .clip { cursor: grab; box-sizing: border-box; border: 1px solid rgba(0,0,0,.45); }
+#objBars .cbar.sel .clip { outline: none; }
+#objBars .cbar .clip.csel { opacity: 1; outline: 2px solid #ffd54a; outline-offset: 0; z-index: 2; }
+#objBars .cbar .clip.hold { background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.35) 0 2px, transparent 2px 6px) !important; }
+#objBars .cbar .ch { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; background: rgba(255,255,255,.85); opacity: 0; }
+#objBars .cbar .ch[data-e="start"] { left: 0; border-radius: 3px 0 0 3px; }
+#objBars .cbar .ch[data-e="end"] { right: 0; border-radius: 0 3px 3px 0; }
+#objBars .cbar .clip:hover .ch, #objBars .cbar .clip.csel .ch { opacity: 1; }
+#vsegTrack .vseg-seg.vsel { opacity: 1; outline: 2px solid #ffd54a; outline-offset: 0; }

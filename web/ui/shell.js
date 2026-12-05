@@ -300,19 +300,19 @@
   q("#sbFlip")?.addEventListener("click", () => q("#flipHBtn")?.click());
 
   // 缩放：图层宽 % 的绝对值（宽高比例照旧，翻转的正负号照旧）
-  function scaleOf(o) { const t = o.tf; return t ? Math.round(Math.abs(t.sx ?? 1) * 100) : 100; }
+  function scaleOf(o) { const t = typeof activeTf === "function" ? activeTf(o) : o.tf; return t ? Math.round(Math.abs(t.sx ?? 1) * 100) : 100; }   // 分了片段的：选中的那个片段
   function setScale(pct) {
     const os = selObjs().filter((o) => !o.locked);
     if (!os.length) return;
     pct = clamp(Math.round(pct), 5, 1000);
-    apply((o) => {
+    apply((o0) => (typeof withClipTf === "function" ? withClipTf : (x, f) => f(x))(o0, (o) => {   // 分了片段的：改选中的那个片段
       if (o.locked) return;
       const t = (o.tf ||= { x: 0, y: 0, sx: 1, sy: 1, rot: 0 });
       const old = { ...t };
       const f = pct / 100 / Math.max(Math.abs(t.sx ?? 1), 1e-6);
       t.sx = (t.sx ?? 1) * f; t.sy = (t.sy ?? 1) * f;
       if (typeof anchorFix === "function") anchorFix(o, old);      // 变换中心那个点不动（变换面板里选的）
-    }, T("缩放"));
+    }), T("缩放"));
     if (has("renderProps")) renderProps();
   }
   function stepScale(d) {

@@ -372,6 +372,8 @@ def prepare_compose(project, engine, op, log, build_prompt=True, mention_fmt=Non
     use_cards = op.get("cards")                          # 视频生成栏里勾的资料卡（图层 id）；不传 = 挑了的都用
     cards = []                                           # 参考图-资料卡：画面里露出过的物体，挑了资料卡就传
     for o in shown:
+        if o.get("_inst_of"):                            # 图层片段的分身：资料卡跟着它的图层（不重复传）
+            continue
         m = masks[o["id"]]
         others = np.zeros_like(m)
         for x in shown:

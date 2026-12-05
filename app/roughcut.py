@@ -26,7 +26,7 @@ def _pmap(fn, n):
         return list(ex.map(fn, range(n)))
 
 
-PREP_VER = 53                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
+PREP_VER = 54                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
 
 
 def prep_key(project, op):
@@ -99,7 +99,8 @@ def _build(project, op, log):
     log(f"① 合成：变换 {len(moved)} 个（{'、'.join(o['name'] for o in moved) or '无'}），隐藏 {len([o for o in lifted if o not in moved and o['id'] not in L.tm])} 个"
         + (f"，导入素材 {len(added)} 个（{'、'.join(o['name'] for o in added)}）" if added else "")
         + "".join(f"，{k} {len(v)} 个（{'、'.join(o['name'] for o in v)}）" for k, v in
-                  (("调速", [o for o in shown if o["id"] in L.tm and not o.get("parent_id")]), ("复制", [o for o in shown if o["id"] in L.dup and not o.get("parent_id")])) if v))
+                  (("分成片段", [o for o in shown if o["id"] in L.clipped and not o.get("parent_id")]),
+                   ("复制", [o for o in shown if o["id"] in L.dup and not o.get("parent_id") and not o.get("_inst_of")])) if v))
     if L.kept:
         segs = [f"{a}–{b}" for a, b, k in RT.vseg_segments(project.data.get("vseg"), n) if k]
         log(f"  视频分段：第 {', '.join(segs)} 帧保持原视频（不重绘）")

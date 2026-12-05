@@ -1,0 +1,196 @@
+"""图层片段（2026-12-05 用户定，像剪映）：一个图层的时间由几个「片段」组成，能切开、拖动、拖两端截取、删除、定格。
+
+图层字段 clips = [片段, ...]（只放在根图层上；部位跟父图层走），没有 = 照原时间（和以前一样）。片段：
+- id：片段编号（图层里唯一）。
+- at：从输出第几帧开始（可以是负数 / 超出视频，超出的部分不显示）。
+- len：占几帧（输出帧数，≥ 1）。
+- src：开头那一帧是原视频第几帧（倒放时是最晚的那一帧）。
+- speed：速度倍数 SPEED_MIN–SPEED_MAX；0 = 定格（整段都是 src 那一帧）。慢放 = 重复帧，不插帧。
+- ph：开头的小数进度（0 ≤ ph < 1），只给旧项目转换用（让转换前后逐帧一样）；界面上新建的片段都是 0。
+- rev：倒放（从 src 往前放）。
+- row：同一个图层里的第几行（0 = 最上面）。片段可以重叠（同一时刻出现两次），重叠时靠上的行盖在上面。
+- tf：这个片段自己的位置 / 缩放 / 旋转（同图层的 tf 格式）；没有 = 用图层的 tf。
+第 t 帧（at ≤ t < at + len）这个片段显示原视频第 src ± floor(ph + (t − at) × speed) 帧，要在图层自己的 start..end 里。
+
+图层字段 clip_pad：放完后重绘框往外扩几像素（原视频像素，默认 0）。
+
+两套时钟（和以前的调速一样）：
+- 原位置的洞照原视频的时间：图层有片段时，原来那个人整段都被拿走（第 t 帧的洞 = 原来第 t 帧的遮罩）。
+- 每个片段是一个「分身」（regions._Layout 里展开成 <图层 id>@<片段 id>，像复制的图层：自己的本体，不留洞）。
+片段之间的空档：这个人不在，原位置照旧是空区（涂灰；用户可以勾「空区预填背景」）。
+
+放完后：原来这个人到视频结束都还在（正放：图层 end = 最后一帧；最后一个片段倒放：start = 第 0 帧），
+最后一个片段（结束得最晚的）放完以后到视频结束，在它最后一帧的外接框（+ clip_pad，跟着这个片段的变换）里当空区，
+提示词里写成这个主体接着动（repair_prompt.retime_holes）。
+
+旧项目的 retime（速度 / 延迟 / 截取 / 定格 / 倒放 / 分段变速）打开时用 from_retime 转成片段，逐帧一样（tests/refactor/test_clips.py）。
+前端 web/app/07h-retime.js 有同一套片段计算，改一边要改另一边。"""
+import math
+import uuid
+
+SPEED_MIN, SPEED_MAX = 0.25, 4.0
+ABSENT, RUNOUT = -1, -2
+RUNOUT_SUFFIX = "#放完后"                              # 补瑕疵分块里放完后重绘框那一块的键：<片段分身 id>#放完后
+INST = "@"                                             # 片段分身的 id：<图层 id>@<片段 id>
+MAX_CLIPS, MAX_ROWS = 200, 32
+TF_KEYS = ("x", "y", "sx", "sy", "rot")
+
+
+def new_id():
+    return uuid.uuid4().hex[:6]
+
+
+def frame_of(c, t):
+    """片段 c 在输出第 t 帧显示原视频第几帧；这一帧不在片段里 = None。"""
+    k = t - c["at"]
+    if not 0 <= k < c["len"]:
+        return None
+    u = int(math.floor(c.get("ph", 0) + k * c["speed"] + 1e-6))
+    return c["src"] - u if c.get("rev") else c["src"] + u
+
+
+def last_frame(c):
+    """片段最后一帧显示原视频第几帧。"""
+    return frame_of(c, c["at"] + c["len"] - 1)
+
+
+def _clean_tf(tf):
+    if tf is None:
+        return None
+    if not isinstance(tf, dict):
+        raise ValueError("片段的变换格式不对")
+    out = {}
+    for k in TF_KEYS:
+        if k in tf:
+            v = float(tf[k])
+            if not math.isfinite(v):
+                raise ValueError("片段的变换格式不对")
+            out[k] = v
+    return out
+
+
+def clean(clips, n, s, e):
+    """校验 + 规整；等于照原时间（一个片段、从图层第一帧开始、原速、不倒放、没有自己的变换）时返回 None（字段删掉）。
+    不合格抛 ValueError。s / e = 图层自己的帧范围：片段用到的原视频帧都要在里面。"""
+    if clips is None:
+        return None
+    if not isinstance(clips, list):
+        raise ValueError("片段格式不对")
+    if len(clips) > MAX_CLIPS:
+        raise ValueError(f"片段太多（最多 {MAX_CLIPS} 个）")
+    out, ids = [], set()
+    for c in clips:
+        if not isinstance(c, dict):
+            raise ValueError("片段格式不对")
+        try:
+            at, ln, src = (int(round(float(c[k]))) for k in ("at", "len", "src"))
+            speed, ph = float(c.get("speed", 1)), float(c.get("ph", 0) or 0)
+            row = int(c.get("row", 0) or 0)
+        except (TypeError, ValueError, KeyError):
+            raise ValueError("片段要写成 at / len / src / speed")
+        if not math.isfinite(speed) or not (speed == 0 or SPEED_MIN <= speed <= SPEED_MAX):
+            raise ValueError(f"片段速度要在 {SPEED_MIN:g}–{SPEED_MAX:g} 倍之间（0 = 定格）")
+        if not math.isfinite(ph) or not -1e-6 <= ph < 1:
+            raise ValueError("片段格式不对（ph）")
+        if not 1 <= ln <= 4 * n or not -4 * n < at < 4 * n:
+            raise ValueError("片段的长度 / 位置超出范围")
+        if not 0 <= row < MAX_ROWS:
+            raise ValueError(f"片段的行要在 0–{MAX_ROWS - 1} 之间")
+        cid = str(c.get("id") or new_id())[:16]
+        if cid in ids or INST in cid or "#" in cid:
+            cid = new_id()
+        ids.add(cid)
+        d = dict(id=cid, at=at, len=ln, src=src, speed=round(speed, 4), ph=round(max(ph, 0.0), 9), rev=bool(c.get("rev")), row=row)
+        tf = _clean_tf(c.get("tf"))
+        if tf is not None:
+            d["tf"] = tf
+        if not (s <= d["src"] <= e and s <= last_frame(d) <= e):
+            raise ValueError(f"片段用到的原视频帧要在这个图层出现的第 {s}–{e} 帧里")
+        out.append(d)
+    if not out:
+        return []                                      # 片段全删了 = 这个人整段都不出现（和 None 不一样）
+    out.sort(key=lambda c: (c["row"], c["at"]))
+    if len(out) == 1:
+        c = out[0]
+        if (c["at"], c["src"], c["len"], c["speed"], c["ph"], c["rev"], c["row"]) == (s, s, e - s + 1, 1, 0, False, 0) and "tf" not in c:
+            return None
+    return out
+
+
+def tmaps(clips, n):
+    """每个片段一张表：输出第 t 帧（0..n-1）取原视频第几帧（不在片段里 = ABSENT）。"""
+    out = {}
+    for c in clips:
+        m = [ABSENT] * n
+        for t in range(max(0, c["at"]), min(n, c["at"] + c["len"])):
+            m[t] = frame_of(c, t)
+        out[c["id"]] = m
+    return out
+
+
+def combined(clips, s, e, n):
+    """整个图层一张表（界面、叠加层用）：每帧取最上面那一行的片段；没有片段的帧 = ABSENT，放完后的帧 = RUNOUT。"""
+    m = [ABSENT] * n
+    for c in sorted(clips, key=lambda c: -c["row"]):   # 下面的行先写，上面的行盖上去
+        for t in range(max(0, c["at"]), min(n, c["at"] + c["len"])):
+            m[t] = frame_of(c, t)
+    ro = runout(clips, s, e, n)
+    if ro:
+        for t in range(ro[2], n):
+            if m[t] == ABSENT:
+                m[t] = RUNOUT
+    return m
+
+
+def runout(clips, s, e, n):
+    """放完后要接着画吗：(片段 id, 它最后一帧是原视频第几帧, 从输出第几帧起) 或 None。"""
+    if not clips:
+        return None
+    last = max(clips, key=lambda c: (c["at"] + c["len"], -c["row"]))
+    t1 = last["at"] + last["len"]
+    if not 0 < t1 < n:
+        return None
+    if (s if last.get("rev") else e) != (0 if last.get("rev") else n - 1):   # 原来这个人到视频结束都还在
+        return None
+    return last["id"], last_frame(last), t1
+
+
+def span(clips, n):
+    """片段在输出里出现的帧范围 (第一帧, 最后一帧)；整段都没有 = None。"""
+    ts = [t for c in clips for t in (max(0, c["at"]), min(n, c["at"] + c["len"]) - 1) if c["at"] < n and c["at"] + c["len"] > 0]
+    return (min(ts), max(ts)) if ts else None
+
+
+def split_id(oid):
+    """片段分身 id → (图层 id, 片段 id)；不是分身 = (oid, None)。"""
+    if isinstance(oid, str) and INST in oid:
+        a, b = oid.split(INST, 1)
+        return a, b
+    return oid, None
+
+
+# ── 旧项目：retime → 片段（逐帧一样） ──
+
+def from_retime(rt, s, e, n):
+    """旧的 retime（retime.legacy_tmap 那套）转成片段。按旧算法一帧一帧走：速度 / 定格 / 方向变了或接不上就开一个新片段，
+    开头的小数进度记在 ph 里，所以转换前后每一帧取的原视频帧完全一样（截取、分段变速、定格都算进去）。"""
+    import retime as RT
+    info = RT.legacy_trace(rt, s, e, n)                 # 每帧 (原视频帧号或负数, 进度小数, 这一帧的速度, 是否定格)
+    clips, cur = [], None
+    for t, (f, prog, sp, frozen) in enumerate(info):
+        if f < 0:
+            cur = None
+            continue
+        if cur is not None and frame_of(dict(cur, len=cur["len"] + 1), t) == f and \
+                (cur["speed"] == 0) == frozen and (frozen or cur["speed"] == sp):
+            cur["len"] += 1
+            continue
+        if frozen:
+            cur = dict(id=new_id(), at=t, len=1, src=f, speed=0, ph=0.0, rev=bool(rt.get("reverse")), row=0)
+        else:
+            u = int(math.floor(prog + 1e-6))
+            cur = dict(id=new_id(), at=t, len=1, src=f, speed=sp, ph=prog - u, rev=bool(rt.get("reverse")), row=0)
+        clips.append(cur)
+    for c in clips:
+        c["ph"] = round(max(0.0, c["ph"]), 9)
+    return clips

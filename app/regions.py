@@ -13,8 +13,9 @@ import cv2
 import numpy as np
 
 from engine import h3_canvas, h3_frames, h3_latent_groups, h3_latent_mask
+import clips as CL
 import retime as RT
-from retime import RUNOUT_SUFFIX as RUNOUT_KEY
+from clips import RUNOUT_SUFFIX as RUNOUT_KEY
 
 KEEP, REDRAW, EMPTY, BODY, TRANS = 0, 1, 2, 3, 4
 # 过渡（H3 画布像素，项目设置 trans = {grow, avoid}，视频生成面板调）：重绘区（重绘 + 空区）往外扩 grow，
@@ -244,6 +245,22 @@ class _Layout:
         self.prefill = [o for o in objs if o.get("prefill") and not o.get("off")]   # 背景预填图层：不算空区 / 本体，只在生成时换空区的填充（generate.prefill）
         self.protect = [o for o in objs if o.get("protect") and not o.get("off")]   # 保护蒙版：画的地方最后一律算本体（不重绘）
         objs = [o for o in objs if not o.get("prefill") and not o.get("protect") and not (o.get("shape") and o.get("off"))]   # 停用的固定蒙版：当它不存在
+        # 图层片段（clips.py）：有片段的图层自己只留原位置的洞（本体整段没有），每个片段展开成一个分身（<图层 id>@<片段 id>，
+        # 像复制的图层：自己的本体 / 时间 / 变换，不留洞），放在这个图层（连同部位）上面，下面的行先画
+        self.clipped = set()
+        if hasattr(project, "clip_instances"):
+            ex, pending = [], []
+            for o in objs:
+                if not o.get("parent_id"):
+                    ex += pending
+                    pending = []
+                    if o.get("clips") is not None:
+                        self.clipped.add(o["id"])
+                        pending = [x for grp in project.clip_instances(o) for x in grp]
+                elif o["parent_id"] in self.clipped:
+                    self.clipped.add(o["id"])
+                ex.append(o)
+            objs = ex + pending
         self.objs = objs
         matrix_of = getattr(project, "layer_matrix", layer_matrix)
         visible = getattr(project, "layer_visible", lambda o: o.get("visible", True))
@@ -251,24 +268,30 @@ class _Layout:
         moved = lambda o: not np.allclose(matrices[o["id"]], np.eye(3)[:2])
         src_of = getattr(project, "src_of", lambda o: o.get("src"))
         self.src = {o["id"]: src_of(o) for o in objs if src_of(o)}       # 导入素材：颜色来自它自己的视频，原片里没有它（不留原位置空洞）
-        # 图层调速（retime.py）：本体第 i 帧取原视频第 tm[i] 帧（mask / core_i / rgb / alpha），原位置的洞照原时间（hmask）
+        # 图层片段（clips.py）：本体第 i 帧取原视频第 tm[i] 帧（mask / core_i / rgb / alpha），原位置的洞照原时间（hmask）。
+        # 有片段的图层自己（和它的部位）整段没有本体，只留洞；本体在各个分身上
         time_map = getattr(project, "time_map", lambda o: None)
-        self.tm = {o["id"]: m for o in objs for m in [time_map(o)] if m is not None}
+        self.tm = {}
+        for o in objs:
+            m = [CL.ABSENT] * self.n if o["id"] in self.clipped else time_map(o)
+            if m is not None:
+                self.tm[o["id"]] = m
         is_dup = getattr(project, "is_dup", lambda o: bool(o.get("dup")))
         self.dup = {o["id"] for o in objs if is_dup(o)}                  # 复制出来的图层：原视频里没有它（不留原位置空洞）
         self.lifted = [o for o in objs if o["id"] not in self.src and o["id"] not in self.dup
                        and (not visible(o) or moved(o) or o["id"] in self.tm)]
         framed = frame_rect(project) != [0, 0, W, H]       # 只扩了画框（图层没动）也要能合成：画框外完全重绘
         self.shown = [o for o in objs if visible(o)]
-        self.runout = {}                                   # 调速放完后接着画：{图层 id: (最后放到那一帧的外接框（原片坐标，含 pad）, 从第几帧起)}
+        self.runout = {}                                   # 片段放完后接着画：{片段分身 id: (它最后一帧的外接框（原片坐标，含 pad）, 从第几帧起)}
         for o in self.shown:
-            if o.get("parent_id") or o["id"] not in self.tm:
+            if o["id"] not in self.clipped or o.get("parent_id"):
                 continue
-            ro = RT.runout(o["retime"], int(o["start"]), int(o["end"]), self.n)
-            bb = ro and (o.get("bboxes") or [None] * self.n)[ro[0]]
-            if bb:
-                pad = int(o["retime"].get("pad") or 0)
-                self.runout[o["id"]] = ([bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad], ro[1])
+            ro = CL.runout(o["clips"], int(o["start"]), int(o["end"]), self.n)
+            bb = ro and (o.get("bboxes") or [None] * self.n)[ro[1]]
+            iid = ro and f"{o['id']}{CL.INST}{ro[0]}"
+            if bb and any(x["id"] == iid for x in self.shown):
+                pad = int(o.get("clip_pad") or 0)
+                self.runout[iid] = ([bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad], ro[2])
         # 主体身上要留空的部分：轮廓重绘为负数（贴边一圈）、主体局部保留（范围外）。没移动的主体也生效
         self.shrink = {o["id"]: -float(o["ring_redraw"]) for o in self.shown if float(o.get("ring_redraw") or 0) <= -1}
         self.keep = {}

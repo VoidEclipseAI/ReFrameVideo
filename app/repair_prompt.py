@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from retime import RUNOUT_SUFFIX as _RUNOUT
+from clips import RUNOUT_SUFFIX as _RUNOUT
 
 # 2026-11-05 用户定（repair-v4，试验 tests/补瑕疵按图层/）：空区按「哪个图层造成的」分块（人原位置的洞、边缘外扩那圈、
 # 扩大重绘范围的带；画框外 / 其余单独一块），每块单独问一次：左 = 粗剪这一帧（空区灰），右 = 选用的首帧 / 尾帧，
@@ -150,7 +150,7 @@ def motion_holes(project, vid, log):
 
 
 def retime_holes(layout, log):
-    """图层调速放完后接着画（retime.py）：每个有放完后重绘框的图层 → 一条 {where, what, move: True}（主体 = 图层的识别词），
+    """图层片段放完后接着画（clips.py）：每个有放完后重绘框的片段分身 → 一条 {where, what, move: True}（主体 = 图层的识别词），
     和那一块在补瑕疵分块里的名字（这块不问 VL：VL 只会答背景）。"""
     from project import obj_word
     out, names = [], set()
@@ -168,7 +168,7 @@ def retime_holes(layout, log):
         where = f"that stays {_side(cx, W)} of the frame"
         out.append(dict(where=where, what=word if word.lower().startswith(("a ", "an ", "the ")) else "the " + word, move=True))   # fill_prompt 会写「the same <词> throughout」
         names.add(o["name"] + _RUNOUT)
-        log(f"  调速「{o['name']}」第 {t1} 帧起放完了：接着画同一个 {word}（{where}）")
+        log(f"  图层「{o['name']}」第 {t1} 帧起放完了：接着画同一个 {word}（{where}）")
     return out, names
 
 

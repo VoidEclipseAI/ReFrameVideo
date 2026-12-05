@@ -65,7 +65,7 @@ def layer_sig(p, vid=None, i=None):
     cr = p.crop_rows() if hasattr(p, "crop_rows") else None                       # 裁切黑边也算画幅：改了首帧 / 尾帧要重新取（没裁切黑边时签名和以前一样）
     return json.dumps([vid, frame_rect(p) + (list(cr) if cr else [])] + [[o["id"], o.get("tf"), o.get("visible", True), o.get("z")] + ([ext(o)] if ext(o) else []) + (["off"] if o.get("off") else [])
                                               + ([o["track"]] if o.get("track") else [])   # 运动蒙版的关键帧（没有时签名不变）
-                                              + ([{"retime": o["retime"]}] if o.get("retime") else [])   # 图层调速（没有时签名不变）
+                                              + ([{"clips": o["clips"], "pad": o.get("clip_pad") or 0}] if o.get("clips") is not None else [])   # 图层片段（没有时签名不变）
                                               + (["dup"] if o.get("dup") else [])                        # 复制的图层（不留原位置空区）
                                               + ([{k: o[k] for k in HOLE_OPTS if o.get(k)}] if any(o.get(k) for k in HOLE_OPTS) else [])
                                               for o in objs],

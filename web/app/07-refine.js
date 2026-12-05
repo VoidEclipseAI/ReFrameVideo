@@ -52,7 +52,7 @@ const mkCv = () => { const c = document.createElement("canvas"); return [c, c.ge
 const [rfBase, rfBaseCtx] = mkCv(), [rfAdd, rfAddCtx] = mkCv(), [rfErase, rfEraseCtx] = mkCv();
 async function startRefine(oid) {
   const ro = obj(oid);                                             // 调速过的：画面上是别的帧的它，修整会改错帧（07h-retime.js）
-  if (ro && timeMap(ro)) return setLog(T("调速过的图层不能逐帧修整：先在「时间」里重置调速，修完再调"), true);
+  if (ro && timeMap(ro)) return setLog(T("分了片段的图层不能逐帧修整：先在「时间」里点「照原时间」，修完再切"), true);
   if (S.playing) togglePlay();
   if (S.frameMode) setFrameMode(false);
   select(null);
