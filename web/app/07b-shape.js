@@ -242,7 +242,10 @@ async function finishShape() {
   } catch (err) { setLog(err.message, true); }
 }
 // 选图形蒙版的画法：图层面板的「+」三种都列；蒙版面板「手绘蒙版」的按钮只列那一种
-function openShapeMenu(btn, kinds = ["import", "bgswap", "motion", "hole", "prefill", "protect"]) {
+// 运动蒙版（07g-motion.js）2026-12-05 用户定「还不成熟，暂时去掉」：只藏新建入口（图层 ＋ 菜单、蒙版面板按钮），代码都留着；
+// 旧项目里已有的运动蒙版照常显示、编辑、生成。改回 true 就恢复入口。
+const MOTION_MASK_ON = false;
+function openShapeMenu(btn, kinds = ["import", "bgswap", ...(MOTION_MASK_ON ? ["motion"] : []), "hole", "prefill", "protect"]) {
   const m = $("#layerMenu"), r = btn.getBoundingClientRect();
   const tools = (kind) => Object.entries(SHAPE_TOOLS).map(([k, v]) => `<div data-shape="${k}" data-kind="${kind}">${v}</div>`).join("");
   const head = {
@@ -295,7 +298,7 @@ $("#msecShape .shape-new").addEventListener("click", (e) => {
   if (!b) return;
   e.stopPropagation();
   if (b.dataset.kind === "bgswap") return addBgSwap();
-  if (b.dataset.kind === "motion") return addMotion();
+  if (b.dataset.kind === "motion") return MOTION_MASK_ON ? addMotion() : undefined;
   openShapeMenu(b, [b.dataset.kind]);
 });
 $("#shapeBar").addEventListener("click", (e) => { const b = e.target.closest("[data-shape]"); if (b) setShapeTool(b.dataset.shape); });
