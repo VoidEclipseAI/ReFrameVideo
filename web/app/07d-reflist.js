@@ -12,7 +12,7 @@ function refListHTML(rows) {
     const thumb = r.empty
       ? `<button type="button" class="rr-thumb empty" data-act="upload" title="${esc(r.emptyHint || T("上传"))}">${IC("plus")}</button>`
       : T`<span class="rr-thumb"><img src="${esc(r.thumb)}" data-big="${esc(r.big || r.thumb)}" loading="lazy" alt="" title="点一下看大图"></span>`;
-    const acts = (r.refresh ? T`<button type="button" class="rr-act rr-refresh" data-act="refresh" title="按视频里现在的编辑重新取这一帧的画面（已选的候选保留）">${IC("rotate-ccw")} 刷新</button>` : "") +
+    const acts = (r.refresh ? T`<button type="button" class="rr-act rr-refresh" data-act="refresh" title="按视频里现在的编辑重新取这一帧的画面（已选的候选保留）">${IC("refresh")} 刷新</button>` : "") +
       (r.more ? T`<button type="button" class="rr-act" data-act="more" data-refmenu="rr:more" title="更多操作" aria-label="更多操作">${IC("more")}</button>` : "") +
       (r.change ? T`<button type="button" class="rr-act" data-act="change" title="换一张">换 ${IC("chevron-down")}</button>` : "") +
       (r.fixed ? "" : T`<button type="button" class="rr-act rr-del" data-act="del" title="这次不用这张（文件不删）" aria-label="不用这张">${IC("x")}</button>`);

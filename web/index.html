@@ -29,22 +29,22 @@
     <button id="stopBtn" class="stop-btn" hidden title="停止当前任务"><span class="ico" data-icon="stop"></span><span class="stop-label">停止</span></button>
     <select id="uiLanguage" aria-label="Language" title="Language"><option value="zh">中文</option><option value="en">English</option></select>
     <button id="provBtn" class="icon-btn" data-icon="settings" title="设置" aria-label="设置"></button>
-    <button id="helpBtn" class="icon-btn" data-icon="help" title="快捷键" aria-label="快捷键"></button>
+    <button id="helpBtn" class="icon-btn" data-icon="keyboard" title="快捷键" aria-label="快捷键"></button>
   </div>
 </header>
 
 <main>
   <nav id="toolbar" aria-label="画布工具">
     <div id="segRail" hidden>                                <!-- 长片段的某一段：段号竖排（ui/sequence.js） -->
-      <button id="segRailBack" data-icon="layers" title="回到分段页" aria-label="回到分段页"></button>
+      <button id="segRailBack" data-icon="arrow-left" title="回到分段页" aria-label="回到分段页"></button>
       <div id="segRailList"></div>
       <div class="sep"></div>
     </div>
     <button id="toolSel" class="on" data-icon="pointer" title="选择 / 移动：点选主体、拖动、缩放" aria-label="选择 / 移动"></button>
     <button id="toolHand" data-icon="hand" title="抓手：拖动平移画面（也可以按住空格拖）" aria-label="抓手"></button>
     <button id="toolPick" data-icon="target" title="点选识别：在画面上点主体（左键选中、右键排除），SAM 识别并跟踪" aria-label="点选识别"></button>
-    <button id="toolMask" data-icon="brush" title="画蒙版：空区蒙版 / 背景预填 / 保护蒙版，选好形状直接在画面上画" aria-label="画蒙版"></button>
-    <button id="toolRefine" data-icon="eraser" title="逐帧修整：用画笔修选中主体这一帧的抠图" aria-label="逐帧修整"></button>
+    <button id="toolMask" data-icon="mask" title="画蒙版：空区蒙版 / 背景预填 / 保护蒙版，选好形状直接在画面上画" aria-label="画蒙版"></button>
+    <button id="toolRefine" data-icon="pencil" title="逐帧修整：用画笔修选中主体这一帧的抠图" aria-label="逐帧修整"></button>
     <div class="sep"></div>
     <button id="frameBtn" data-icon="crop" title="画幅（F）" aria-label="画幅"></button>
     <button id="fitBtn" data-icon="fit" title="适应画幅（Shift+0）" aria-label="适应画幅"></button>
@@ -100,8 +100,8 @@
         <button id="sbFlip" class="sb-ico" data-icon="flip-h" title="水平翻转" aria-label="水平翻转"></button>
         <button id="sbReset" class="sb-ico" data-icon="rotate-ccw" title="还原变换（位置、大小、旋转、翻转回到原视频）" aria-label="还原变换"></button>
         <span class="sb-sep"></span>
-        <button id="sbRefine" class="sb-ico" data-icon="brush" title="修这一帧的抠图" aria-label="逐帧修整"></button>
-        <button id="sbMask" class="sb-ico sb-drop" data-icon="layers" title="蒙版：主体轮廓重绘、空区形状、边界框内重绘…" aria-label="蒙版"></button>
+        <button id="sbRefine" class="sb-ico" data-icon="pencil" title="修这一帧的抠图" aria-label="逐帧修整"></button>
+        <button id="sbMask" class="sb-ico sb-drop" data-icon="mask" title="蒙版：主体轮廓重绘、空区形状、边界框内重绘…" aria-label="蒙版"></button>
         <button id="sbMerge" class="sb-ico" data-icon="merge" title="合并选中的图层" aria-label="合并图层" hidden></button>
         <span class="sb-sep"></span>
         <button id="sbMore" class="sb-ico" data-icon="more" title="更多：边缘类型、改名、置顶 / 置底、锁定、删除" aria-label="更多"></button>
@@ -162,9 +162,9 @@
       <span id="counter">0 / 0</span>
       <button id="firstFrameBtn" class="icon-btn" data-icon="skip-back" title="第一帧" aria-label="第一帧"></button>
       <button id="lastFrameBtn" class="icon-btn" data-icon="skip-forward" title="最后一帧" aria-label="最后一帧"></button>
-      <button id="splitBtn" class="icon-btn" data-icon="clip-split" title="分割（Ctrl+B）：在播放头把选中的片段切开；没选片段 = 选中图层在播放头上的那个片段；选中了「整段分段」轨 = 切整段视频" aria-label="分割"></button>
+      <button id="splitBtn" class="icon-btn" data-icon="scissors" title="分割（Ctrl+B）：在播放头把选中的片段切开；没选片段 = 选中图层在播放头上的那个片段；选中了「整段分段」轨 = 切整段视频" aria-label="分割"></button>
       <button id="cacheBtn" class="icon-btn" data-icon="zap" title="缓存整段" aria-label="缓存整段"></button>
-      <button id="trimBtn" class="icon-btn" data-icon="scissors" title="切出选区：时间轴蓝色选区以外的帧去掉，另存成新项目（原项目不动）" aria-label="切出选区"></button>
+      <button id="trimBtn" class="icon-btn" data-icon="range-out" title="切出选区：时间轴蓝色选区以外的帧去掉，另存成新项目（原项目不动）" aria-label="切出选区"></button>
       <span id="loading"></span>
       <span class="hint" id="hint">点画面里的主体，浮动条上可以直接缩放、改边缘</span>
     </div>
@@ -193,11 +193,11 @@
   <nav id="panelRail" aria-label="面板">
     <button data-group="layers" data-icon="layers" title="图层（L）"><span class="pr-lbl">图层</span><span id="layerCount" class="rail-badge" hidden>0</span></button>
     <button data-group="gen" data-icon="sparkles" title="生成：视频编辑时是视频生成，图片编辑时是图片生成"><span class="pr-lbl" id="genRailLbl">生成</span></button>
-    <button data-group="mask" data-icon="brush" title="蒙版（P）"><span class="pr-lbl">蒙版</span></button>
+    <button data-group="mask" data-icon="mask" title="蒙版（P）"><span class="pr-lbl">蒙版</span></button>
     <button data-group="transform" data-icon="move" title="变换：位置 / 大小 / 旋转 / 不透明度"><span class="pr-lbl">变换</span></button>
     <button data-group="time" data-icon="clock" title="时间：片段 / 整段分段 / 蒙版帧范围"><span class="pr-lbl">时间</span></button>
     <button data-group="frame" data-icon="crop" title="输出画幅：比例 / 扩图 / 裁切黑边 / 导出"><span class="pr-lbl">画幅</span></button>
-    <button data-group="versions" data-icon="film" title="历史版本"><span class="pr-lbl">版本</span></button>
+    <button data-group="versions" data-icon="bookmark" title="历史版本"><span class="pr-lbl">版本</span></button>
     <button data-group="export" data-icon="download" title="导出：打包这一步交给模型的素材、提示词和工作流，下载后可在自己的 ComfyUI 跑"><span class="pr-lbl">导出</span></button>
     <button data-group="history" data-icon="history" title="历史：每一步操作，可以恢复到某一步之前"><span class="pr-lbl">历史</span></button>
     <button class="rail-page" data-page="res" data-icon="film" title="视频结果：这一页生成出来的成片"><span class="pr-lbl">结果</span></button>
@@ -224,7 +224,7 @@
               <option value="sam">SAM 3.1</option>
               <option value="matanyone">MatAnyone2</option>
             </select>
-            <button id="pickClear" class="ghostbtn" data-icon="rotate-ccw" title="清除所有点" aria-label="清除所有点"></button>
+            <button id="pickClear" class="ghostbtn" data-icon="trash" title="清除所有点" aria-label="清除所有点"></button>
             <button id="pickGo" class="primary-sm" disabled>识别</button>
           </div>
           <div class="sub" id="pickInfo">还没点</div>
@@ -462,7 +462,7 @@
         </div>
         <div class="row tf-acts">
           <button type="button" class="ghostbtn" id="tfCopy" data-icon="copy" title="复制这个图层的大小、旋转、翻转">复制变换</button>
-          <button type="button" class="ghostbtn" id="tfPaste" data-icon="layers" title="把复制的大小、旋转、翻转套到选中的图层上（位置不变，按变换中心对齐）">粘贴变换</button>
+          <button type="button" class="ghostbtn" id="tfPaste" data-icon="clipboard" title="把复制的大小、旋转、翻转套到选中的图层上（位置不变，按变换中心对齐）">粘贴变换</button>
         </div>
         <label class="op">不透明度 <input type="range" id="opacity" min="0" max="100"> <span id="opacityVal"></span></label>
       </div>
@@ -491,7 +491,7 @@
           </div>
           <div class="row tf-acts">
             <button type="button" class="ghostbtn" id="clSplit" data-icon="scissors" title="在播放头把这个片段切成两段（Ctrl+B）">分割</button>
-            <button type="button" class="ghostbtn" id="clFreeze" data-icon="pause" title="在播放头停住 1 秒（插入一个定格片段，后半段往后挪）">定格</button>
+            <button type="button" class="ghostbtn" id="clFreeze" data-icon="freeze" title="在播放头停住 1 秒（插入一个定格片段，后半段往后挪）">定格</button>
             <button type="button" class="ghostbtn" id="clDup" data-icon="copy" title="同一时间复制一份，放到下面没有重叠的一行（复制出来的单独设置）">复制</button>
             <button type="button" class="ghostbtn" id="clMerge" data-icon="merge" title="和同一行紧接着的下一段合回一段（同一处切开的才行）">合并</button>
             <button type="button" class="ghostbtn" id="clDel" data-icon="trash" title="删掉这个片段（Delete）。这几帧这个人不在，原位置照旧是空区">删除</button>
@@ -524,7 +524,7 @@
           <label title="播放头停在第几帧（和时间轴上点 / 拖播放头一样）"><span>当前帧</span> <input type="number" id="tlFrame" min="0" step="1"></label>
           <label title="时间轴蓝色选区从第几帧开始（和拖选区左端、按 I 一样）。播放只放选区；「切出选区」只留选区"><span>帧范围</span> <input type="number" id="tlStart" min="0" step="1"></label>
           <label title="时间轴蓝色选区到第几帧结束（和拖选区右端、按 O 一样）"><span>–</span> <input type="number" id="tlEnd" min="0" step="1"></label>
-          <button type="button" class="ghostbtn" id="tlTrim" data-icon="scissors" title="切出选区：蓝色选区以外的帧去掉，另存成新项目（原项目不动）">切出选区</button>
+          <button type="button" class="ghostbtn" id="tlTrim" data-icon="range-out" title="切出选区：蓝色选区以外的帧去掉，另存成新项目（原项目不动）">切出选区</button>
         </div>
       </div>
       </div>
@@ -546,7 +546,7 @@
           </div>
           <div class="row frame-btns">
             <button id="frameEdit" class="ghostbtn" data-icon="crop" title="在画面上直接拖画幅的边和角（快捷键 F）">在画面上拖</button>
-            <button id="frameCenter" class="ghostbtn" data-icon="fit" title="把画幅移到原视频正中间">居中</button>
+            <button id="frameCenter" class="ghostbtn" data-icon="center" title="把画幅移到原视频正中间">居中</button>
             <button id="frameReset" class="ghostbtn" data-icon="rotate-ccw" title="画幅还原成和原视频一样大">还原</button>
           </div>
         </div>
@@ -564,7 +564,7 @@
           <div class="row fr-crop-row">
             <span class="sub grow" id="frameCropText">没有去黑边</span>
             <button id="frameLetterbox" class="ghostbtn" data-icon="crop" title="自动检测上下黑边，确认后去掉">检测并去掉</button>
-            <button type="button" id="frameCropOff" class="ghostbtn" data-icon="x" title="恢复黑边（画幅不变，黑边那几行重新算原视频）" hidden>恢复黑边</button>
+            <button type="button" id="frameCropOff" class="ghostbtn" data-icon="rotate-ccw" title="恢复黑边（画幅不变，黑边那几行重新算原视频）" hidden>恢复黑边</button>
           </div>
         </div>
 
@@ -667,7 +667,7 @@
             <div class="row" id="imgRepaintRow" hidden title="局部重绘：圈出要改的地方，出候选时只重绘这块；没圈 = 整张按提示词改">
               <span>局部重绘</span><span class="sub grow" id="imgRepaintInfo"></span>
               <button id="imgRepaintDraw" type="button" class="ghostbtn" data-icon="brush">绘制区域</button>
-              <button id="imgRepaintClear" type="button" class="ghostbtn" data-icon="eraser" hidden>清除</button>
+              <button id="imgRepaintClear" type="button" class="ghostbtn" data-icon="trash" hidden>清除</button>
             </div>
             <div class="row" id="imgFeatherRow" hidden title="羽化：贴回时边缘渐变的像素数，0 = 硬边。只重绘时先对齐洞外颜色">
               <span>羽化</span><input type="range" id="imgFeather" min="0" max="64" step="1" class="grow"><b id="imgFeatherVal"></b>
@@ -750,7 +750,7 @@
                 <label class="chk" title="官方提示词改写模型（PE）先看图把提示词写详细，每次多约 75 秒"><input type="checkbox" id="panoPe" checked> 提示词优化（PE）</label>
                 <details id="panoPeBox" hidden><summary title="上次 PE 改写出来的提示词">上次优化后的提示词</summary><div class="sub" id="panoPeText"></div></details></div>
               <button id="panoFillBtn" class="primary pstep-go gen-go" data-icon="sparkles">补全背景</button>
-              <button id="panoToRes" class="ghostbtn pstep-more" data-icon="chevron-right" title="查看生成结果">查看结果<span class="grow"></span></button>
+              <button id="panoToRes" class="ghostbtn pstep-more" data-icon="arrow-right" title="查看生成结果">查看结果<span class="grow"></span></button>
             </fieldset>
           </div>
           <button id="imgGen" class="primary dock-go gen-go">生成候选</button>
@@ -799,14 +799,14 @@
           <p class="sub exp-sub2">打包下载（zip）：成片 + 当时交给 H3 的全部素材（粗剪、遮罩、&lt;Video 1&gt;、参考图、提示词、工作流），可以拿去自己的 ComfyUI 重跑。</p>
           <button id="expResult" class="ghostbtn" data-icon="download">打包这条结果和素材</button>
         </div>
-        <div class="row exp-last" id="expLast" hidden><span class="sub grow" id="expLastName"></span><button id="expReveal" class="ghostbtn" data-icon="folder">在文件夹中显示</button></div>
+        <div class="row exp-last" id="expLast" hidden><span class="sub grow" id="expLastName"></span><button id="expReveal" class="ghostbtn" data-icon="folder-reveal">在文件夹中显示</button></div>
       </div>
       </div>
     </section>
     <section class="pgroup" data-group="history">
       <div class="sb-scroll">
       <div class="panel" id="historyPanel">
-        <h3 class="ver-head" title="操作记录（项目里的 操作记录log.jsonl）：改图层、改画框可恢复到那一步之前，恢复也能撤销">历史 <button type="button" id="histRefresh" class="ghostbtn" data-icon="rotate-ccw" title="刷新" aria-label="刷新"></button></h3>
+        <h3 class="ver-head" title="操作记录（项目里的 操作记录log.jsonl）：改图层、改画框可恢复到那一步之前，恢复也能撤销">历史 <button type="button" id="histRefresh" class="ghostbtn" data-icon="refresh" title="刷新" aria-label="刷新"></button></h3>
         <div id="histList"></div>
       </div>
       </div>
@@ -1037,7 +1037,7 @@
     <span class="ico" data-icon="film"></span><b id="seqName"></b><span class="sub" id="seqInfo"></span>
     <span class="grow"></span>
     <button id="seqExport" class="primary-sm" title="按顺序拼成全片：每段用右边选的结果，没改的用原视频">导出全片</button>
-    <button id="seqReveal" class="icon-btn" data-icon="folder" title="在资源管理器中显示（最新导出的全片）" aria-label="在资源管理器中显示"></button>
+    <button id="seqReveal" class="icon-btn" data-icon="folder-reveal" title="在资源管理器中显示（最新导出的全片）" aria-label="在资源管理器中显示"></button>
     <button id="seqClose" class="icon-btn" data-icon="x" title="关闭这个长片段（关掉它的标签）" aria-label="关闭这个长片段"></button>
   </div>
   <div class="sq-body">

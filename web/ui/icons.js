@@ -2,6 +2,14 @@
    用法：IC("undo") 返回 svg 字符串；<button data-icon="undo"> 会被 uiIcons() 自动填充。 */
 (() => {
   const P = {
+    "range-out": '<path d="M8 5H5v14h3"/><path d="M16 5h3v14h-3"/><path d="M9 12h7"/><path d="M13 9l3 3-3 3"/>',
+    "refresh": '<path d="M20 11a8 8 0 0 0-14.6-4.4"/><path d="M4.5 3v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.4"/><path d="M19.5 21v-4h-4"/>',
+    "mask": '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><circle cx="12" cy="12" r="5" stroke-dasharray="2.2 2.2"/>',
+    "bookmark": '<path d="M7 3.5h10a1 1 0 0 1 1 1V20l-6-3.5L6 20V4.5a1 1 0 0 1 1-1z"/>',
+    "freeze": '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
+    "center": '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M12 8v8M8 12h8"/>',
+    "arrow-right": '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+    "folder-reveal": '<path d="M3 7a2 2 0 0 1 2-2h3.8l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 15l5-5M11 10h4v4"/>',
     film: '<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M7 4v16M17 4v16M2.5 9.5H7M2.5 14.5H7M17 9.5h4.5M17 14.5h4.5"/>',
     "chevron-down": '<path d="M6 9.5l6 6 6-6"/>',
     "chevron-left": '<path d="M15 6l-6 6 6 6"/>',
@@ -59,7 +67,6 @@
     "zoom-in": '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.2-4.2M11 8.2v5.6M8.2 11h5.6"/>',
     "zoom-out": '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.2-4.2M8.2 11h5.6"/>',
     split: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M12 2.5v19" stroke-dasharray="2.5 2.5"/>',
-    "clip-split": '<path d="M12 2.5v19"/><path d="M9.5 4.5L12 2.5l2.5 2"/><rect x="2.5" y="8" width="7" height="9" rx="1.5"/><rect x="14.5" y="8" width="7" height="9" rx="1.5"/>',
     columns: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.5 4.5v15M14.5 4.5v15"/>',
     play: '<path d="M8 5.2l11 6.8-11 6.8z" fill="currentColor" stroke="none"/>',
     pause: '<rect x="7" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.4" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/>',
