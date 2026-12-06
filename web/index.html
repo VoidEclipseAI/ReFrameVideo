@@ -630,7 +630,7 @@
             <div id="loraRows"></div>
             <div id="loraMsg" class="sub"></div>
           </div>
-          <button id="genBtn" class="primary dock-go">生成视频</button>
+          <button id="genBtn" class="primary dock-go gen-go">生成视频</button>
         </div>
 
         <div class="panel" id="refGenPanel">
@@ -742,11 +742,11 @@
               <div id="panoPeRow">
                 <label class="chk" title="官方提示词改写模型（PE）先看图把提示词写详细，每次多约 75 秒"><input type="checkbox" id="panoPe" checked> 提示词优化（PE）</label>
                 <details id="panoPeBox" hidden><summary title="上次 PE 改写出来的提示词">上次优化后的提示词</summary><div class="sub" id="panoPeText"></div></details></div>
-              <button id="panoFillBtn" class="primary pstep-go" data-icon="sparkles">补全背景</button>
+              <button id="panoFillBtn" class="primary pstep-go gen-go" data-icon="sparkles">补全背景</button>
               <button id="panoToRes" class="ghostbtn pstep-more" data-icon="chevron-right" title="查看生成结果">查看结果<span class="grow"></span></button>
             </fieldset>
           </div>
-          <button id="imgGen" class="primary dock-go">生成候选</button>
+          <button id="imgGen" class="primary dock-go gen-go">生成候选</button>
         </div>
 
         <div class="panel" id="imgResPanel">

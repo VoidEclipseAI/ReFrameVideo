@@ -1,43 +1,119 @@
-/* 设计变量：跟随系统深浅色；画布永远深色，浮动条（选中浮窗 / 缩放条 / 图例 / 子标签）跟着主题走。 */
+/* 设计变量（2026-12-06 UI 重塑第 1 期，风格 A「深色紧凑」）。
+   规矩：tokens.css 以外的 CSS 不写死字号 / 圆角 / 颜色，一律用这里的变量（tools/check_css.py 会查）。
+   主题跟随系统；深浅两套用同一套字号 / 间距 / 圆角，只换颜色。画布永远深色，浮动条（选中浮窗 / 缩放条 / 图例 / 子标签）跟着主题走。 */
 :root {
   color-scheme: light dark;
-  --bg: #f2f3f6;
-  --bg-soft: #e9ebef;
+
+  /* ── 界面颜色（浅色）：中性灰，蓝色只做强调 ── */
+  --bg: #f3f3f4;
+  --bg-soft: #ebebed;
   --panel: #ffffff;
-  --panel2: #f1f3f6;
-  --panel3: #e5e8ed;
-  --line: #dcdfe5;
-  --line-soft: #e8eaef;
-  --text: #191b1f;
-  --sub: #6b7280;
-  --accent: #2563ff;       /* 主题色 = logo 的蓝 */
+  --panel2: #f2f2f3;
+  --panel3: #e6e6e8;
+  --line: #dddee1;
+  --line-soft: #ebebed;
+  --text: #1b1c1e;
+  --sub: #66696f;
+  --accent: #2563ff;       /* 主题色 = logo 的蓝；选中、链接、普通主按钮 */
   --accent-weak: rgba(37, 99, 255, .12);
-  --accent-grad: linear-gradient(100deg, #2563ff, #8b2cff);   /* 主按钮：logo 的蓝 → 紫 */
+  --accent-grad: linear-gradient(100deg, #2563ff, #8b2cff);   /* logo 的蓝 → 紫：只给「生成」类按钮 */
   --danger: #e5484d;
   --ok: #1f9d55;
   --warn: #b7791f;
+  --on-accent: #ffffff;    /* 压在强调色 / 危险色上的字 */
 
   /* 画布永远是深的；浮动条的浅色版在这里 */
-  --stage: #30373f;        /* 舞台底色：比电影黑边（#000）亮一档，画框边界才看得清 */
+  --stage: #2e3035;        /* 舞台底色：比电影黑边（#000）亮一档，画框边界才看得清 */
   --stage-edge: rgba(255, 255, 255, .13);
   --glass: rgba(255, 255, 255, .9);
-  --glass-2: rgba(233, 236, 241, .95);
-  --glass-line: rgba(15, 23, 42, .14);
-  --glass-text: #191b1f;
-  --glass-sub: #5b6472;
-  --glass-shadow: rgba(10, 14, 22, .22);
+  --glass-2: rgba(233, 234, 237, .95);
+  --glass-line: rgba(15, 17, 22, .14);
+  --glass-text: #1b1c1e;
+  --glass-sub: #5c5f66;
+  --glass-shadow: rgba(10, 12, 16, .22);
   /* 压在画面（永远深）上的字：不跟主题 */
   --on-dark: #f2f3f5;
-  --on-dark-sub: #a7adb8;
+  --on-dark-sub: #a7abb3;
 
-  --radius-s: 6px;
-  --radius: 9px;
-  --radius-l: 13px;
+  /* ── 固定颜色：不跟主题（画布标记、时间轴色条、棋盘格、画面上的深色控件） ── */
+  --c-white: #ffffff;
+  --c-black: #000000;
+  --checker-1: #cdcdcd;    /* 透明棋盘格 */
+  --checker-2: #969696;
+  --cv-orange: #ff9a3c;    /* 扩绘区箭头 / 运动蒙版框 */
+  --cv-orange-soft: #ffc07a;
+  --cv-orange-2: #ff9600;
+  --cv-orange-3: #f08c2a;
+  --cv-yellow: #ffc93c;
+  --cv-yellow-2: #ffd54a;
+  --cv-amber: #ffb02e;
+  --cv-amber-2: #e0a100;
+  --cv-amber-3: #c48a00;
+  --cv-amber-4: #b58100;
+  --cv-warn: #b7791f;      /* 画面上的「过期」角标：不跟主题 */
+  --cv-red: #e24b4a;
+  --cv-red-soft: #f0a0a0;
+  --cv-red-2: #c0392b;
+  --cv-wine: #7a2230;
+  --cv-green: #4cd17a;
+  --cv-green-2: #2a7d46;
+  --cv-green-3: #28d25a;
+  --cv-green-a20: #3d8b5a33;
+  --cv-green-a40: #3d8b5a66;
+  --cv-blue: #378add;
+  --cv-blue-2: #4c8dff;
+  --cv-blue-soft: #9ecbff;
+  --cv-sel-a20: #3b82f633;
+  --cv-sel-a40: #3b82f666;
+  --cv-sel-a60: #3b82f699;
+  --cv-sel-a67: #3b82f6aa;
+  --cv-purple: #6b4bd6;
+  --cv-violet: #8b5cf6;
+  --cv-slate: #5b6b84;
+  --cv-gray: #777777;
+  --cv-gray-1: #dfe3e8;
+  --cv-gray-2: #cfd3da;
+  --cv-gray-3: #6b7280;
+  --cv-gray-4: #8b93a1;
+  --cv-gray-dark: #333333;
+  --stage-1: #3a3d43;      /* 画面上永远深色的控件 */
+  --stage-2: #33363c;
+  --stage-3: #2b2e33;
+  --stage-4: #2b2f37;
+
+  /* ── 字号：6 档（A 紧凑：正文 12） ── */
+  --fs-micro: 10px;        /* 时间轴刻度、角标 */
+  --fs-caption: 11px;      /* 说明、次要信息 */
+  --fs-body: 12px;         /* 正文、控件 */
+  --fs-label: 13px;        /* 分组标题、强调 */
+  --fs-title: 14px;        /* 面板 / 弹窗标题 */
+  --fs-display: 16px;      /* 大数字 */
+  --lh-body: 1.45;
+
+  /* ── 间距：4 / 8 / 12 / 16 / 24（第 3 期组件开始用） ── */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+
+  /* ── 圆角 ── */
+  --radius-xs: 3px;
+  --radius-s: 4px;
+  --radius: 6px;
+  --radius-l: 8px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+
+  /* ── 控件高度 ── */
+  --h-control: 26px;       /* 输入框、下拉、按钮 */
+  --h-row: 28px;           /* 属性行 */
+
   --topbar: 46px;
   --rail: 52px;
   --dock: 178px;
-  --shadow: 0 10px 30px rgba(15, 23, 42, .16);
-  --shadow-lg: 0 24px 64px rgba(10, 14, 22, .38);
+  --shadow: 0 10px 30px rgba(15, 17, 22, .16);
+  --shadow-lg: 0 24px 64px rgba(10, 12, 16, .38);
   --ease: cubic-bezier(.2, .7, .3, 1);
   --font: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -45,52 +121,52 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-    --bg: #141519;
-    --bg-soft: #0f1012;
-    --panel: #1c1e23;
-    --panel2: #24262c;
-    --panel3: #2b2e35;
-    --line: #31343c;
-    --line-soft: #282b32;
-    --text: #e9eaee;
-    --sub: #8f96a3;
-    --accent: #4d7dff;
-    --accent-weak: rgba(77, 125, 255, .16);
+    --bg: #161719;
+    --bg-soft: #111214;
+    --panel: #1e1f22;
+    --panel2: #26282b;
+    --panel3: #2e3034;
+    --line: #34363a;
+    --line-soft: #2a2c2f;
+    --text: #e6e7e9;
+    --sub: #8f9298;
+    --accent: #4c8dff;
+    --accent-weak: rgba(76, 141, 255, .16);
     --accent-grad: linear-gradient(100deg, #3f6dff, #8f3dff);
     --danger: #ff6b6b;
     --ok: #49d17f;
     --warn: #e5b34a;
-    --glass: rgba(19, 21, 26, .9);
-    --glass-2: rgba(42, 46, 54, .92);
+    --glass: rgba(24, 25, 28, .9);
+    --glass-2: rgba(42, 44, 48, .92);
     --glass-line: rgba(255, 255, 255, .14);
     --glass-text: #f2f3f5;
-    --glass-sub: #a7adb8;
+    --glass-sub: #a7abb3;
     --glass-shadow: rgba(0, 0, 0, .45);
     --shadow: 0 10px 30px rgba(0, 0, 0, .5);
     --shadow-lg: 0 24px 64px rgba(0, 0, 0, .6);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
-    --bg: #141519;
-    --bg-soft: #0f1012;
-    --panel: #1c1e23;
-    --panel2: #24262c;
-    --panel3: #2b2e35;
-    --line: #31343c;
-    --line-soft: #282b32;
-    --text: #e9eaee;
-    --sub: #8f96a3;
-    --accent: #4d7dff;
-    --accent-weak: rgba(77, 125, 255, .16);
+    --bg: #161719;
+    --bg-soft: #111214;
+    --panel: #1e1f22;
+    --panel2: #26282b;
+    --panel3: #2e3034;
+    --line: #34363a;
+    --line-soft: #2a2c2f;
+    --text: #e6e7e9;
+    --sub: #8f9298;
+    --accent: #4c8dff;
+    --accent-weak: rgba(76, 141, 255, .16);
     --accent-grad: linear-gradient(100deg, #3f6dff, #8f3dff);
     --danger: #ff6b6b;
     --ok: #49d17f;
     --warn: #e5b34a;
-    --glass: rgba(19, 21, 26, .9);
-    --glass-2: rgba(42, 46, 54, .92);
+    --glass: rgba(24, 25, 28, .9);
+    --glass-2: rgba(42, 44, 48, .92);
     --glass-line: rgba(255, 255, 255, .14);
     --glass-text: #f2f3f5;
-    --glass-sub: #a7adb8;
+    --glass-sub: #a7abb3;
     --glass-shadow: rgba(0, 0, 0, .45);
     --shadow: 0 10px 30px rgba(0, 0, 0, .5);
     --shadow-lg: 0 24px 64px rgba(0, 0, 0, .6);
