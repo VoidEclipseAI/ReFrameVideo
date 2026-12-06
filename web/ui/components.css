@@ -1175,3 +1175,67 @@ body #sidebar #layerList input.fr { min-height: 0; height: 20px; padding: 0 2px;
 .mr-row .sw { width: 10px; height: 10px; border-radius: var(--radius-xs); }
 .mr-row .mr-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mr-row input { width: 52px; }
+
+/* ── 组件库（UI 重塑第 3 期，见 docs/设计规范.md「组件」）──────────────
+   新面板只拼这些；第 6 期逐分区把旧写法换过来。按钮 / 二选一 / 复选沿用现有类名，规范里写了目标样式。 */
+/* 面板标题右边 / 小标题右边的操作按钮 */
+.h-act { margin-left: auto; display: flex; gap: 2px; }
+.sec-title { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-caption); font-weight: 600; color: var(--sub); }
+.sec-title:first-child { margin-top: 0; }
+
+/* 属性行：标签 | 控件 | 数值 */
+.prop { display: grid; grid-template-columns: 96px minmax(0, 1fr) 56px; align-items: center; column-gap: var(--sp-2); min-height: var(--h-row); }
+.prop > .prop-l { color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prop > input[type="range"] { width: 100%; margin: 0; }
+.prop > .prop-v { width: 100%; text-align: right; }
+.prop.wide > :nth-child(2) { grid-column: 2 / 4; width: 100%; }   /* 下拉、文本框占满后两格 */
+.prop.dis > .prop-l { opacity: .5; }
+
+/* 区间行：颜色 · 名字 · 第 a–b 帧 · 操作（悬停 / 选中才显示操作） */
+.range-row { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-row); padding: 0 var(--sp-1); border-radius: var(--radius-s); }
+.range-row:hover, .range-row.on { background: var(--panel2); }
+.range-row.on { box-shadow: inset 2px 0 0 var(--accent); }
+.range-row .rng-dot { width: 8px; height: 8px; border-radius: var(--radius-xs); flex: none; }
+.range-row .rng-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.range-row .rng-fr { display: flex; align-items: center; gap: 2px; color: var(--sub); flex: none; }
+.range-row .rng-fr input { width: 44px; text-align: right; }
+.range-row .rng-acts { display: flex; flex: none; visibility: hidden; }
+.range-row:hover .rng-acts, .range-row.on .rng-acts, .range-row:focus-within .rng-acts { visibility: visible; }
+.range-row.off .rng-name { color: var(--sub); text-decoration: line-through; }
+
+/* 图标 + 短字的按钮（代替 ghostbtn） */
+.icon-btn.txt { width: auto; display: inline-flex; align-items: center; padding: 0 var(--sp-2); gap: var(--sp-1); }
+.btn-row { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }
+
+/* 折叠区 */
+details.fold { border-top: 1px solid var(--line-soft); }
+details.fold > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-row); cursor: pointer; list-style: none; font-weight: 600; color: var(--text); }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: ""; width: 6px; height: 6px; margin: 0 2px; border-right: 1.5px solid var(--sub); border-bottom: 1.5px solid var(--sub); transform: rotate(-45deg); transition: transform .12s; }
+details.fold[open] > summary::before { transform: rotate(45deg); }
+details.fold > summary .fold-state { margin-left: auto; font-size: var(--fs-caption); font-weight: 400; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--panel2); color: var(--sub); }
+details.fold > summary .fold-state.on { background: var(--accent-weak); color: var(--accent); }
+details.fold > .fold-body { padding: 0 0 var(--sp-2) var(--sp-3); }
+
+/* ? 说明：点开看（details，不用 JS）；放在 summary 里时给它 onclick 阻止冒泡 */
+details.qhelp { position: relative; display: inline-flex; }
+details.qhelp > summary { list-style: none; width: 16px; height: 16px; display: grid; place-items: center; cursor: pointer; color: var(--sub); border-radius: var(--radius-pill); }
+details.qhelp > summary::-webkit-details-marker { display: none; }
+details.qhelp > summary:hover, details.qhelp[open] > summary { color: var(--accent); }
+details.qhelp > summary .ico { width: 14px; height: 14px; }
+details.qhelp > .qhelp-text { position: absolute; z-index: 20; top: 20px; right: -8px; width: 240px; padding: var(--sp-2); font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-body); color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+
+/* 提示条：默认 = 信息；.warn / .danger */
+.notice { display: flex; gap: var(--sp-2); align-items: flex-start; padding: 6px var(--sp-2); border-radius: var(--radius); font-size: var(--fs-caption); line-height: var(--lh-body);
+  color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.notice > .ico { width: 14px; height: 14px; margin-top: 2px; color: var(--accent); }
+.notice.warn { background: color-mix(in srgb, var(--warn) 10%, transparent); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.notice.warn > .ico { color: var(--warn); }
+.notice.danger { background: color-mix(in srgb, var(--danger) 10%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.notice.danger > .ico { color: var(--danger); }
+.notice[hidden] { display: none; }
+
+/* 空状态 */
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-4) var(--sp-3); text-align: center; color: var(--sub); font-size: var(--fs-caption); border: 1px dashed var(--line); border-radius: var(--radius); }
+.empty-state > .ico { width: 20px; height: 20px; }
