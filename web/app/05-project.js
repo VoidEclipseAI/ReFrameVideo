@@ -199,7 +199,7 @@ $("#segMatte").onchange = () => { try { localStorage.setItem("vps_seg_matte", $(
 function syncSegMatte() {
   const viaTrack = !$("#segPickBox").hidden && $("#pickTracker").value === "matanyone";
   $(".seg-matte").classList.toggle("dim", viaTrack);
-  $(".seg-matte").title = viaTrack ? T("点选用 MatAnyone2 跟踪时本来就是柔边") : T("识别后用 MatAnyone2 抠出头发丝、运动模糊等半透明边缘（多花一点时间）。不勾 = 只用 SAM 硬边");
+  $(".seg-matte").title = viaTrack ? T("点选用 MatAnyone2 跟踪时本来就是柔边") : T("用 MatAnyone2 抠发丝等半透明边（慢一点）");
 }
 $("#pickTracker").addEventListener("change", syncSegMatte);
 api("/api/has_nodes?names=MatAnyone2").then((r) => {

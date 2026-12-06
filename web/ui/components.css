@@ -991,7 +991,7 @@ body.img-api #sidebar #refGenPanel label.api-model input { flex: 1; min-width: 0
 /* 导出面板 */
 #exportPanel .exp-sec { display: flex; flex-direction: column; gap: 8px; }
 #exportPanel .exp-sec[hidden] { display: none; }
-#exportPanel .exp-sec p { margin: 0; line-height: 1.5; }
+#exportPanel .exp-sec :is(p, div.sub) { margin: 0; line-height: 1.5; }
 #exportPanel .exp-sec button { justify-content: center; }
 #exportPanel .exp-last { margin-top: 10px; gap: 6px; }
 #exportPanel .exp-last[hidden] { display: none; }
