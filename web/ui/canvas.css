@@ -336,9 +336,7 @@ body.cmp-side #ov, body.cmp-side #zoneCv, body.cmp-side #zoneLegend { display: n
 .layer.child-layer { position: relative; margin-left: 28px; overflow: visible; }
 .layer.child-layer::before { content: ""; position: absolute; left: -16px; top: -8px; width: 12px; height: calc(50% + 8px); border-left: 1px solid var(--cv-gray); border-bottom: 1px solid var(--cv-gray); pointer-events: none; }
 #panoBtn { width: 100%; margin-top: 8px; }
-#imgModeSw { display: flex; overflow: hidden; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--radius); }
-#imgModeSw button { flex: 1; padding: 6px 4px; border: 0; border-radius: 0; background: transparent; }
-#imgModeSw button.on { background: var(--accent); color: var(--c-white); }
+#imgModeSw { margin: 4px 0 8px; }   /* 整图重绘 / 局部填补：通用二选一 .seg.block（components.css） */
 #selBar { max-width: calc(100% - 12px); flex-wrap: wrap; }
 
 /* 图片结果：和输入图对比（08-imagetabs.js syncImgCmp；位置按 #imgMain 实际显示的矩形算） */

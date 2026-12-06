@@ -296,11 +296,12 @@
         <div class="mask-stats sub" id="maskStats" title="这个图层造成的空区：在哪些帧、占原视频多少。生成时这些地方会重绘"></div>
 
         <div class="msec" id="msecSubj">
-        <div class="panel-group-title" title="主体现在的位置：跟着主体走">主体重绘范围 <span class="sub" id="rdWho"></span></div>
+        <div class="panel-group-title">主体重绘范围 <span class="sub" id="rdWho"></span><details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">主体现在的位置：跟着主体走</div></details></div>
         <div class="mctl mrow" data-f="ring_redraw" data-focus="2" title="主体轮廓重绘：正 = 主体外加一圈 N 像素重绘；负 = 主体边缘收进 N 像素">
           <div class="mhead"><span class="ml">主体轮廓重绘</span><b id="ringVal"></b></div>
           <input type="range" id="ringRange" min="-20" max="40" step="1">
         </div>
+        <div class="m-adds">   <!-- 三个「＋」排成两列虚线按钮，下面是各自的列表（components.css .m-adds） -->
         <div class="mctl mrow ext-row" data-f="box_ext" data-focus="2" title="主体扩绘区：把主体外框往一边拉出，让模型补画那一边（跟着主体走）。点 ＋ 添加">
           <div class="mhead"><span class="ml">主体扩绘区</span><span class="grow"></span>
             <button id="extNew" class="ires-ic" data-icon="plus" title="添加一个主体扩绘区：下面多出一条，填四边像素或拖画面上的橙色箭头；什么都没填就自动取消" aria-label="添加主体扩绘区"></button></div>
@@ -316,6 +317,8 @@
             <button id="partNew" class="ires-ic" data-icon="plus" title="识别一个部位（输入英文，例如 hands）" aria-label="识别部位"></button></div>
           <div id="partList" class="sub-list"></div>
         </div>
+        </div>
+        <div class="m-chks">   <!-- 复选排两列 -->
         <div class="mctl mrow" data-f="edge_fill" data-focus="2" title="补全被裁切部分：图层原本被画面边截掉，移开后从截断处往外补画。只在贴边的帧生效">
           <label class="mhead chk"><input type="checkbox" id="edgeFill"> 补全被裁切部分</label>
         </div>
@@ -325,7 +328,8 @@
         <div class="mctl mrow rg-video" data-f="face_protect" title="保护脸部：自动识别这个图层里的脸，含脸的那几格生成时不重绘（嘴型、表情照原视频）。只管勾了的图层">
           <label class="mhead chk"><input type="checkbox" id="faceProtect"> 保护脸部</label>
         </div>
-        <div class="panel-group-title" title="主体移走 / 隐藏后在原位置留下的空区">原位置空区</div>
+        </div>
+        <div class="panel-group-title">原位置空区<details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">主体移走 / 隐藏后在原位置留下的空区</div></details></div>
         <div class="mctl mrow" data-f="hole_rect" data-focus="2" title="空区形状：轮廓 = 照原样；矩形 ×N = 横切 N 段换成矩形（防止补出人形），N 越大越贴身">
           <div class="mhead"><span class="ml">空区形状</span><b id="holeRectVal"></b></div>
           <input type="range" id="holeRectRange" min="0" max="8" step="1">
@@ -344,8 +348,8 @@
 
         </div>
         <div class="msec" id="msecShape">
-        <div class="panel-group-title" title="空区蒙版 / 背景预填 / 保护蒙版这类自己画的蒙版图层，每画一次是一个新图层">手绘蒙版 <span class="sub" id="shapeKindVal"></span></div>
-        <div class="shape-new">
+        <div class="panel-group-title">手绘蒙版 <span class="sub" id="shapeKindVal"></span><details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">空区蒙版 / 背景预填 / 保护蒙版这类自己画的蒙版图层，每画一次是一个新图层</div></details></div>
+        <div class="shape-new m-adds">
           <button type="button" class="ghostbtn" data-kind="bgswap" title="新建替换背景：主体以外全部当空区，生成时整片重画背景，主体保持原样">＋ 替换背景</button>
           <button type="button" class="ghostbtn" data-kind="motion" hidden title="新建运动蒙版：一个沿关键帧移动的框（空区），用来往视频里加会动的东西">＋ 运动蒙版</button>
           <button type="button" class="ghostbtn" data-kind="hole" title="新建空区蒙版：画的地方当空区，生成时重绘">＋ 空区蒙版</button>
@@ -373,7 +377,7 @@
         </div>
         </div>
 
-        <div class="panel-group-title rg-video" title="边界融合：重绘区外加一圈融合带，只影响视频生成。按 M 看范围">边界融合（全局）</div>
+        <div class="panel-group-title rg-video">边界融合（全局）<details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">边界融合：重绘区外加一圈融合带，只影响视频生成。按 M 看范围</div></details></div>
         <div class="mctl mrow rg-video" title="融合带宽度：重绘区往外多重绘一圈（不涂灰），让新旧画面自然衔接。0 = 不加">
           <div class="mhead"><span class="ml">融合带宽度</span><b id="genTransGrowVal"></b></div>
           <input type="range" id="genTransGrow" min="0" max="96" step="4" value="48">
@@ -394,7 +398,7 @@
           <label class="mhead chk"><input type="checkbox" id="genHoleFeather"> 空洞 / 人物边羽化</label>
           <label class="sub-opt" title="羽化宽度（H3 生成画面的像素）">宽度 <input id="genHolePx" type="number" min="1" max="128" step="4" value="32"> px</label>
         </div>
-        <div class="panel-group-title rg-mask" id="rgMaskTitle" title="只影响这张图片，默认都是 0">填补范围（仅此图）</div>
+        <div class="panel-group-title rg-mask" id="rgMaskTitle">填补范围（仅此图）<details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">只影响这张图片，默认都是 0</div></details></div>
         <div class="mctl mrow rg-mask" data-focus="2" title="闭合：这张图所有空的地方做闭运算连成整块，减少照着画出人影">
           <div class="mhead"><span class="ml">空区闭合</span><b id="imgCloseVal"></b>
             <button class="ghostbtn rgRec" data-k="imgClose" data-v="100" title="回到推荐值 100">100</button></div>
@@ -547,7 +551,7 @@
         </div>
 
         <div class="fr-sec">
-          <div class="fr-title" title="每边往外扩的像素：正 = 扩出（生成时补画），负 = 裁掉；按住方向字左右拖也能调">每边往外扩多少 <span class="sub">（负数 = 裁掉）</span></div>
+          <div class="fr-title">每边往外扩多少 <span class="sub">（负数 = 裁掉）</span><details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">每边往外扩的像素：正 = 扩出（生成时补画），负 = 裁掉；按住方向字左右拖也能调</div></details></div>
           <div class="grid4 fr-grid">
             <label title="按住左右拖可以直接调（Shift 快 10 倍）"><span class="scrub">上</span> <input type="number" data-f="t"><i>px</i></label><label title="按住左右拖可以直接调（Shift 快 10 倍）"><span class="scrub">下</span> <input type="number" data-f="b"><i>px</i></label>
             <label title="按住左右拖可以直接调（Shift 快 10 倍）"><span class="scrub">左</span> <input type="number" data-f="l"><i>px</i></label><label title="按住左右拖可以直接调（Shift 快 10 倍）"><span class="scrub">右</span> <input type="number" data-f="r"><i>px</i></label>
@@ -555,7 +559,7 @@
         </div>
 
         <div class="fr-sec">
-          <div class="fr-title" title="电影常见的上下黑条：去掉后黑条那几行不算画面（不属于任何图层），画幅只留中间有画面的部分">上下黑边</div>
+          <div class="fr-title">上下黑边<details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">电影常见的上下黑条：去掉后黑条那几行不算画面（不属于任何图层），画幅只留中间有画面的部分</div></details></div>
           <div class="row fr-crop-row">
             <span class="sub grow" id="frameCropText">没有去黑边</span>
             <button id="frameLetterbox" class="ghostbtn" data-icon="crop" title="自动检测上下黑边，确认后去掉">检测并去掉</button>
@@ -594,7 +598,7 @@
             <div class="sub">发送：@视频1 = 粗剪（空的地方是灰色），@图片N = 下面勾选的参考图。平台出的视频就是成片。</div>
           </div>
           <div class="dock-col gp-col">
-            <div class="dock-title gp-head"><span title="发给 H3 的提示词 = 系统提示词 + 用户提示词（接在镜头描述后）">提示词</span></div>
+            <div class="dock-title gp-head"><span>提示词</span><details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">发给 H3 的提示词 = 系统提示词 + 用户提示词（接在镜头描述后）</div></details></div>
             <label class="gp-label" for="genUser"><span>用户提示词</span><span class="sub">推荐留空 · 英文效果最好</span></label>
             <textarea id="genUser" rows="3" spellcheck="false" placeholder="写画面里发生什么，例如 the two people dance apart, their hands are empty。输入 @ 引用参考图"></textarea>
             <label class="row gp-vl" title="生成前用看图模型对照粗剪和首帧，给每块空区写补洞描述；「不用」= 通用描述，更快">空区分析 <select id="genVl" class="grow"><option value="off">不用</option><option value="qwen3vl8b">Qwen3-VL 8B</option></select></label>
@@ -606,7 +610,7 @@
             </details>
           </div>
           <div class="dock-col refs-col">
-            <div class="dock-title rr-head" title="编号就是提示词里的 Picture N">参考图<button id="genRefAdd" class="ghostbtn rr-add" data-icon="plus" title="添加参考图：尾帧 / 背景图 / 人物资料卡 / 上传其他图片">添加</button></div>
+            <div class="dock-title rr-head">参考图<details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">编号就是提示词里的 Picture N</div></details><button id="genRefAdd" class="ghostbtn rr-add" data-icon="plus" title="添加参考图：尾帧 / 背景图 / 人物资料卡 / 上传其他图片">添加</button></div>
             <div id="genRefs" class="rr-list"></div>
           </div>
           <div class="dock-col model-col">
@@ -620,8 +624,7 @@
             <label id="genShortWrap" title="H3 生成画面的短边像素：越大越清晰、越慢；长边按画幅比例自动算（面积上限跟着短边放大）">短边 <select id="genShort"></select></label>
             <label id="genFreeWrap" title="宽 × 高上限（256–3840）：实际生成分辨率按画幅比例放进这个框，每边按 32 取整">宽 <input id="genW" type="number" min="256" max="3840" step="32"> 高 <input id="genH" type="number" min="256" max="3840" step="32"></label>
             <div class="sub" id="genResHint" style="display:none">自由分辨率只定大小，比例始终跟画幅（粗剪）走：框和画幅比例不一样时，实际输出会比框小一点，见下面。</div>
-            <div class="sub" id="genRes32">H3 要求宽、高都是 32 的倍数，会取最近的那个：比如 1080 → 1088。</div>
-            <div class="gen-out" title="成片就是这个大小（H3 直接生成，不再放大）"><span class="go-lbl">成片</span><b id="genRes"></b><span class="go-sub" id="genResSub"></span></div>
+            <div class="gen-out" title="成片就是这个大小（H3 直接生成，不再放大）"><span class="go-lbl">成片</span><b id="genRes"></b><span class="go-sub" id="genResSub"></span><details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">H3 要求宽、高都是 32 的倍数，会取最近的那个：比如 1080 → 1088。</div></details></div>
             <label class="chk" title="先按上面的分辨率生成一遍，再在更高分辨率上用一采结果当底精修一遍：主体是原视频的高清像素，时间约翻倍"><input type="checkbox" id="genPass2"> 二次采样（高清）</label>
             <label id="genPass2ResWrap" title="二采的分辨率（按画幅比例放进去）；不比一采大时跳过二采">二采分辨率 <select id="genPass2Res"></select></label>
             <label id="genPass2DnWrap" title="二采时重绘区加多少噪声：小 = 基本保持一采只修细节，大 = 改得更多">去噪强度 <input id="genPass2Dn" type="number" min="0.1" max="0.9" step="0.05" value="0.5"></label>
@@ -655,7 +658,7 @@
             <div class="sub">发送：第 1 张 = 这一帧的画面（空的地方是灰色），后面是参考图清单里的图。平台出的整张就是候选。</div>
           </div>
           <div class="dock-col">
-            <div class="seg rg-still" id="imgModeSw" role="radiogroup" aria-label="填补还是生成">
+            <div class="seg block rg-still" id="imgModeSw" role="radiogroup" aria-label="填补还是生成">
               <button type="button" data-mode="gen" title="整图重绘：图片模型整张重新画，按新的摆放重新打光（默认）">整图重绘</button>
               <button type="button" data-mode="inpaint" title="局部填补：只重绘补图范围，其余保留原像素">局部填补</button>
             </div>
@@ -677,7 +680,7 @@
           </div>
           <div class="dock-col refs-col">
             <div id="refBlock">
-              <div class="dock-title rr-head" title="编号就是提示词里的 Picture N">参考图<button id="imgRefAdd" type="button" class="ghostbtn rr-add" data-icon="plus" title="添加参考图：背景图 / 上传 / 从项目里选 / 视频当前帧">添加</button></div>
+              <div class="dock-title rr-head">参考图<details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">编号就是提示词里的 Picture N</div></details><button id="imgRefAdd" type="button" class="ghostbtn rr-add" data-icon="plus" title="添加参考图：背景图 / 上传 / 从项目里选 / 视频当前帧">添加</button></div>
               <div id="imgRefs" class="rr-list"></div><div id="imgExtra" class="rr-list"></div>
               <div class="row wrap" hidden>
                 <button id="bgLibrary" type="button" class="ghostbtn" data-icon="image" title="选背景图" aria-label="选背景图"></button>
@@ -696,11 +699,11 @@
           </div>
           <div class="dock-col wide">
             <div class="rg-img">
-              <div class="row desc-head"><span title="想要画成什么样；可空，英文效果最好">描述</span><span class="grow"></span>
+              <div class="row desc-head"><span>描述</span><details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">想要画成什么样；可空，英文效果最好</div></details><span class="grow"></span>
                 <button id="imgDescVL" class="ghostbtn" data-icon="sparkles" title="Qwen-VL 看原图写描述（会覆盖下面的内容）">自动描述</button></div>
               <textarea id="imgDesc" rows="2" placeholder="可空，英文效果最好，例如 a woman in a light blue denim jacket"></textarea>
               <div class="row">
-                <details id="imgSysBox"><summary title="图片模型的系统提示词，一般不用改">高级：系统提示词</summary>
+                <details id="imgSysBox" class="fold"><summary title="图片模型的系统提示词，一般不用改">高级：系统提示词</summary>
                   <textarea id="imgSys" rows="6"></textarea>
                   <div class="row"><button id="imgSysReset" class="ghostbtn" data-icon="rotate-ccw" title="恢复默认" aria-label="恢复默认"></button></div></details>
               </div>
@@ -712,10 +715,9 @@
                   <label title="先涂上背景图"><input type="radio" name="imgFill" value="bg">背景图</label></span></div>
               <div id="imgPeRow">
                 <label class="row" title="提示词改写（PE）：先看图把提示词写详细，约多 75 秒。换改图模型时自动切到它的 PE">提示词优化（PE） <select id="imgPe" class="grow"></select></label>
-                <label class="chk" title="被画面边或空区截断的人把身体补全。要补的那边得先在蒙版里拉开重绘范围。先不勾直接生成，补不全时再勾"><input type="checkbox" id="imgBody"> 补全被截断的人物</label>
-                <div class="sub" id="imgBodyHint">先不勾直接生成；图片生成补不全人物时再勾上。</div>
+                <div class="row"><label class="chk"><input type="checkbox" id="imgBody"> 补全被截断的人物</label><details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">被画面边或空区截断的人把身体补全。要补的那边得先在蒙版里拉开重绘范围。先不勾直接生成，补不全时再勾</div></details></div>
                 <label class="row" id="imgBodyPartsRow" title="特别要补全的部位，写进 PE 指令（英文，比如 hands、legs）">重点部位 <input id="imgBodyParts" class="grow" placeholder="hands"></label>
-                <details id="imgPeBox" hidden><summary title="上次 PE 改写出来的提示词">上次优化后的提示词</summary><div class="sub" id="imgPeText"></div></details>
+                <details id="imgPeBox" class="fold" hidden><summary title="上次 PE 改写出来的提示词">上次优化后的提示词</summary><div class="sub" id="imgPeText"></div></details>
               </div>
             </div>
           </div>
@@ -724,7 +726,7 @@
               <legend class="sr-only">提取背景</legend>
               <div class="pstep-head"><span class="pstep-no">1</span>提取背景</div>
               <label>模式 <select id="panoMode"><option value="frame">指定帧</option><option value="layer" title="只用当前帧的背景图层：主体的地方留空，不从别的帧补，空的全交给第二步">指定帧的背景图层</option><option value="panorama" selected>全景</option></select></label>
-              <details open><summary title="提取背景时排除这些图层">排除图层</summary><div id="panoObjects"></div></details>
+              <details class="fold" open><summary title="提取背景时排除这些图层">排除图层</summary><div id="panoObjects"></div></details>
               <button id="panoBtn" class="primary pstep-go" data-icon="scan">提取背景</button>
               <div class="sub pstep-hint">从视频里扒出一张去掉主体的背景。提取完才能做第 2 步。</div>
               <div id="panoFrameStale" class="sub warn" hidden>画幅改过了：现在的背景图是按旧画幅提取的，画幅里多出来的地方没有背景（首帧 / 尾帧里是灰的）。请重新「提取背景」再「补全背景」。</div>
@@ -743,7 +745,7 @@
               <label id="panoPromptRow" title="生成提示词">提示词<textarea id="panoPrompt" rows="3"></textarea></label>
               <div id="panoPeRow">
                 <label class="chk" title="官方提示词改写模型（PE）先看图把提示词写详细，每次多约 75 秒"><input type="checkbox" id="panoPe" checked> 提示词优化（PE）</label>
-                <details id="panoPeBox" hidden><summary title="上次 PE 改写出来的提示词">上次优化后的提示词</summary><div class="sub" id="panoPeText"></div></details></div>
+                <details id="panoPeBox" class="fold" hidden><summary title="上次 PE 改写出来的提示词">上次优化后的提示词</summary><div class="sub" id="panoPeText"></div></details></div>
               <button id="panoFillBtn" class="primary pstep-go gen-go" data-icon="sparkles">补全背景</button>
               <button id="panoToRes" class="ghostbtn pstep-more" data-icon="arrow-right" title="查看生成结果">查看结果<span class="grow"></span></button>
             </fieldset>

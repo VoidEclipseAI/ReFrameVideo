@@ -21,13 +21,13 @@ button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%
 button:disabled { opacity: .45; cursor: default; }
 button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .icon-btn {
-  width: 28px; height: 28px; padding: 0; display: grid; place-items: center;
+  width: var(--h-control); height: var(--h-control); padding: 0; display: grid; place-items: center;
   background: none; border: 1px solid transparent; border-radius: var(--radius); color: var(--sub); position: relative;
 }
 .icon-btn:hover:not(:disabled) { background: var(--panel2); color: var(--text); border-color: transparent; }
 .primary {
   background: var(--accent); color: var(--on-accent); border: 0; border-radius: var(--radius-l);
-  padding: 8px 12px; font-weight: 600; letter-spacing: .02em;
+  min-height: 36px; padding: 8px 12px; font-size: var(--fs-label); font-weight: 600; letter-spacing: .02em;
 }
 .primary:hover:not(:disabled) { filter: brightness(1.06); }
 .primary.gen-go { background: var(--accent-grad); }   /* 蓝 → 紫渐变只给「生成」类按钮 */
@@ -36,7 +36,15 @@ button.on { background: var(--accent); border-color: var(--accent); color: var(-
 .ghostbtn { background: none; border-color: transparent; color: var(--sub); padding: 4px 7px; border-radius: var(--radius); }
 .ghostbtn:hover:not(:disabled) { background: var(--panel2); color: var(--text); border-color: transparent; }
 .danger { color: var(--danger); }
-.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.icon-btn.danger:hover:not(:disabled) { border-color: transparent; }
+/* 二选一 / 多选一（设计规范「组件」）：外框里一排按钮，选中的蓝底；.seg-radio 是用 radio 写的同一个样子 */
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); }
+.seg.block { display: flex; }
+.seg.block > button { flex: 1; }
+.seg > button { min-height: calc(var(--h-control) - 6px); padding: 0 var(--sp-2); background: none; border: 0; border-radius: var(--radius-s); color: var(--sub); }
+.seg > button:hover:not(:disabled):not(.on) { color: var(--text); background: var(--panel3); }
+.seg > button.on { background: var(--accent); color: var(--on-accent); }
 .grow { flex: 1; min-width: 0; }
 .sub { color: var(--sub); font-size: var(--fs-caption); }
 .hint { color: var(--sub); font-size: var(--fs-body); }
@@ -202,7 +210,7 @@ button.on { background: var(--accent); border-color: var(--accent); color: var(-
 #refGenPanel .rg-still { display: flex; flex-direction: column; gap: 4px; }
 #imgPeRow { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 #imgPeRow .row { margin: 0; }
-#refGenPanel #imgSysBox summary, #refGenPanel #imgPeBox summary, #panoPeBox summary { font-size: var(--fs-caption); color: var(--sub); cursor: pointer; }
+#refGenPanel details.fold > summary { font-size: var(--fs-body); font-weight: 500; }   /* 图片编辑页的折叠项：通用折叠区 details.fold */
 #refGenPanel #imgSysBox textarea { max-height: 90px; }
 
 /* 进度 / 日志 */
@@ -610,6 +618,33 @@ html[lang="en"] .row > button { white-space: normal; }
 
 /* 蒙版面板分块（主体蒙版 / 主体原位置蒙版 / 图层蒙版 / 全局蒙版） */
 #maskPanel .msec[hidden] { display: none; }
+/* 蒙版分区新排法（第 6 期 b）：三个「＋」和手绘蒙版的新建按钮排成两列虚线按钮；列表占整行，排在按钮下面 */
+#maskPanel .m-adds { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: var(--sp-1); margin: var(--sp-1) 0; }
+#maskPanel .m-adds > .mctl.mrow { display: contents; }               /* 行本身不占格子，标题和列表各自排进网格（悬停高亮叠加层照旧） */
+#maskPanel .m-adds > .mctl > .mhead { position: relative; display: flex !important; grid-column: auto !important; align-items: center; gap: var(--sp-1);
+  min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px dashed var(--line); border-radius: var(--radius); color: var(--sub); cursor: pointer; }
+#maskPanel .m-adds > .mctl > .mhead:hover, #maskPanel .m-adds > .mctl.on > .mhead { border-color: var(--accent); color: var(--accent); background: var(--accent-weak); }
+#maskPanel .m-adds > .mctl > .mhead .ml { flex: 1; order: 1; color: inherit; }
+#maskPanel .m-adds > .mctl > .mhead .grow { display: none; }
+#maskPanel .m-adds > .mctl > .mhead .ires-ic { order: 0; width: 16px; height: 16px; padding: 0; background: none; border: 0; color: inherit; }
+#maskPanel .m-adds > .mctl > .mhead .ires-ic::after { content: ""; position: absolute; inset: 0; }   /* 整个虚线框都能点 */
+#maskPanel .m-adds > .mctl > .mhead .ovrTag { order: 2; position: relative; z-index: 1; }
+#maskPanel .m-adds > .mctl > .mhead:has(.ires-ic:disabled) { opacity: .45; pointer-events: none; }
+#maskPanel .m-adds > .mctl > .mhead:has(.ires-ic[hidden]) { display: none !important; }   /* 部位里不能再拆分：整个按钮不显示 */
+#maskPanel .m-adds > .mctl > .sub-list { grid-column: 1 / -1; }
+#maskPanel .shape-new.m-adds { display: grid; flex-wrap: nowrap; }
+#maskPanel .shape-new.m-adds > button { display: flex; align-items: center; justify-content: flex-start; min-height: var(--h-control); margin: 0; border: 1px dashed var(--line); background: none; color: var(--sub); }
+#maskPanel .shape-new.m-adds > button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-weak); }
+#maskPanel .shape-new.m-adds > button[hidden] { display: none; }
+/* 复选排两列 */
+#maskPanel .m-chks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--sp-2); }
+#maskPanel .m-chks .mhead.chk { min-width: 0; white-space: normal; line-height: 1.3; }   /* 英文长名字折行，不撑出横向滚动 */
+#maskPanel .m-chks > .mctl.mrow, html[lang="en"] #maskPanel .m-chks > .mctl.mrow { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+#maskPanel .m-chks > .mctl[hidden] { display: none; }
+/* 复选 + 后面的小数字框放同一行 */
+#maskPanel .mctl.mrow:has(> .sub-opt) { display: flex; align-items: center; gap: var(--sp-2); }
+#maskPanel .mctl.mrow:has(> .sub-opt) > .sub-opt { margin: 0 0 0 auto; padding: 0; font-size: var(--fs-caption); }
+body:not([data-tab="video"]) #maskPanel :is(.m-adds > .mctl.rg-video, .mctl.mrow.rg-video:has(> .sub-opt)) { display: none; }   /* 上面几条 display 比「只在视频页」的隐藏规则更具体，补回来 */
 #maskPanel .shape-fr { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); color: var(--sub); }
 #maskPanel .shape-fr input { width: 64px; }
 #maskPanel .shape-new { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
@@ -621,13 +656,17 @@ html[lang="en"] .row > button { white-space: normal; }
 #sidebar .panel > h3,
 #sidebar .pgroup[data-group="gen"] .panel > h3,
 #sidebar .pgroup[data-group="versions"] .panel > h3 {
-  font-size: var(--fs-title); line-height: 22px; font-weight: 600; color: var(--text); margin: 0 0 10px;
+  font-size: var(--fs-label); line-height: 22px; font-weight: 600; color: var(--text); margin: 0 0 10px;   /* 面板标题 13px（设计规范「组件」） */
 }
-#sidebar .panel-group-title { font-size: var(--fs-label); line-height: 20px; color: var(--text); letter-spacing: 0; margin: 20px 0 12px; padding-top: 16px; }
-#sidebar .panel label { font-size: var(--fs-label); line-height: 20px; }
+#sidebar .panel-group-title { font-size: var(--fs-caption); font-weight: 600; line-height: 20px; color: var(--sub); letter-spacing: 0; margin: 16px 0 8px; padding-top: 12px; }   /* = 小标题 .sec-title */
+#sidebar .panel label { font-size: var(--fs-body); line-height: 20px; }
 #sidebar .panel input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-#sidebar .panel select { min-height: var(--h-control); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
-#sidebar .panel .sub, #sidebar .panel .mhint { font-size: var(--fs-body); line-height: 1.55; }
+#sidebar .panel select { min-height: var(--h-control); font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+#sidebar .panel .sub, #sidebar .panel .mhint { font-size: var(--fs-caption); line-height: var(--lh-body); }   /* 说明文字 11px（用户定） */
+#sidebar .panel :is(button.ghostbtn, button.danger, .primary-sm) { min-height: var(--h-control); }   /* 主 / 危险 / 图标加字按钮高 26（无 class 的按钮不管：有 14px 的锚点格这类小按钮） */
+#sidebar .panel .chk { min-height: var(--h-row); margin-top: 0; margin-bottom: 0; }
+#sidebar .panel .chk > input { margin: 0; }
+#sidebar .panel .mctl .chk { min-height: 0; }   /* 蒙版面板的行自己有内边距（逐分区重排时再统一） */
 #sidebar .panel .grid, #sidebar .grid2, #sidebar .grid4, #sidebar .fr-grid { gap: 6px 8px; }
 #sidebar .panel .row { gap: 8px; }
 #sidebar .layer { height: auto; min-height: 42px; padding: 4px; }
@@ -642,7 +681,7 @@ html[lang="en"] .row > button { white-space: normal; }
 #sidebar .pgroup[data-group="gen"] .panel { gap: 0; }
 #sidebar .pgroup[data-group="gen"] .panel > * { flex-shrink: 0; }
 #sidebar .pgroup[data-group="gen"] .dock-col { gap: 8px; padding: 0 0 12px; margin-bottom: 12px; }
-#sidebar .pgroup[data-group="gen"] .dock-title { font-size: var(--fs-label); line-height: 20px; color: var(--text); font-weight: 600; gap: 8px; }
+#sidebar .pgroup[data-group="gen"] .dock-title { font-size: var(--fs-caption); line-height: 20px; color: var(--sub); font-weight: 600; gap: var(--sp-2); }   /* = 小标题（第 6 期 b） */
 #sidebar .pgroup[data-group="gen"] .panel label { font-size: var(--fs-label); flex-wrap: wrap; }
 #sidebar #genPanel .model-col > label:not(:has(input[type="checkbox"])) { flex-direction: column; align-items: stretch; gap: 6px; }
 #sidebar #genPanel .model-col > label > :is(select, input[type="number"]) { width: 100%; flex: none; }
@@ -660,7 +699,10 @@ html[lang="en"] .row > button { white-space: normal; }
 #sidebar .sb-scroll { scrollbar-gutter: stable; }
 #sidebar .panel > h3 { flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
 #sidebar :is(#propPanel, #maskPanel) > h3 > .sub { flex-basis: 100%; margin-top: 4px; font-size: var(--fs-body); font-weight: 400; line-height: 18px; overflow-wrap: anywhere; }
-#sidebar .panel-group-title { background: var(--panel2); border: 0; border-radius: var(--radius-s); padding: 5px 8px; margin: 12px 0 6px; }
+/* 分组标题 = 小标题：不再是灰底色块，上面一条分隔线；右边可放 ? 说明（第 6 期 b） */
+#sidebar .panel-group-title { display: flex; align-items: center; gap: var(--sp-2); background: none; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; padding: var(--sp-2) 0 0; margin: var(--sp-3) 0 var(--sp-1); }
+#sidebar .panel-group-title > .sub { font-weight: 400; }
+/* ? 说明一律紧跟在标题文字后面（右边留给操作按钮） */
 #sidebar :is(#maskPanel, #mattePanel) .mrow { margin-bottom: 4px; }
 #sidebar :is(#maskPanel, #mattePanel) .mrow .ml { white-space: normal; overflow: visible; line-height: 20px; }
 #sidebar :is(#maskPanel, #mattePanel) .mhead b { font-variant-numeric: tabular-nums; }
@@ -937,7 +979,6 @@ body.seq-on #galleryBtn { opacity: 1; }
 
 /* 图片生成：ComfyUI / API 两条路（body.img-api = API：只留输入图（参考图清单）+ 提示词 + 张数 + 生成） */
 #refGenPanel .rg-engine { margin: 2px 0 10px; }
-#refGenPanel .rg-engine button.on { background: var(--accent); color: var(--c-white); }
 body.img-api[data-tab="bg"] #refGenPanel .api-only > :is(.api-prompt, .sub:last-child), body.img-api #panoPeRow { display: none !important; }
 #refGenPanel .api-only { display: none; }
 body.img-api #refGenPanel .api-only { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
@@ -985,7 +1026,6 @@ body.img-api #sidebar #refGenPanel label.api-model input { flex: 1; min-width: 0
 
 /* 视频生成：ComfyUI（H3）/ API 两条路（body.gen-api = API：只留参考图 + 平台 / 模型 / 分辨率 / 提示词 + 生成） */
 #genPanel .gen-engine { margin: 2px 0 10px; }
-#genPanel .gen-engine button.on { background: var(--accent); color: var(--c-white); }
 #genPanel .gapi-only { display: none; }
 body.gen-api #genPanel .gapi-only { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 body.gen-api #sidebar #genPanel label.api-prompt { display: flex; flex-direction: column; align-items: stretch; gap: 4px; color: var(--text); }
@@ -1025,8 +1065,9 @@ body.gen-api #genPanel :is(.gp-col, .model-col, .lora-col, .trans-col) { display
 /* 2026-11-17 排版统一（右栏各分区）：
    小标题 = 13px 粗体正文色；控件旁的行标签 = 13px 正文色（单位 / 说明才用灰）；
    勾选框去掉浏览器默认外边距，和上下行标签左对齐；折叠标题统一用系统提示词那种小箭头。 */
-#sidebar #framePanel .fr-title, #sidebar #framePanel .fr-adv summary { font-size: var(--fs-label); line-height: 20px; }
-#sidebar #framePanel .fr-title .sub { font-size: var(--fs-body); font-weight: 400; }
+#sidebar #framePanel .fr-title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-caption); line-height: 20px; color: var(--sub); }   /* = 小标题（第 6 期 b） */
+#sidebar #framePanel .fr-adv summary { font-size: var(--fs-body); line-height: 20px; }
+#sidebar #framePanel .fr-title .sub { font-size: var(--fs-caption); font-weight: 400; }
 #sidebar #framePanel .fr-adv summary { display: flex; align-items: center; gap: 8px; list-style: none; }
 #sidebar #framePanel .fr-adv summary::-webkit-details-marker { display: none; }
 #sidebar #framePanel .fr-adv summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--sub); border-bottom: 1.5px solid var(--sub);
@@ -1151,7 +1192,6 @@ body #sidebar #layerList input.fr { min-height: 0; height: 20px; padding: 0 2px;
 .vseg-row input { width: 56px; }
 /* 片段面板：跟随图层 / 单独设置（同生成面板的 .seg 二选一）；两行区间「成片里 / 用原视频」 */
 #clipProps .cl-own { margin: 2px 0 4px; }
-#clipProps .cl-own button.on { background: var(--accent); color: var(--c-white); }
 #clipProps .cl-own-note { font-size: var(--fs-caption); margin-bottom: 8px; }
 #clipProps .cl-range { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 #clipProps .cl-range .cl-k { width: 56px; color: var(--sub); }
@@ -1223,7 +1263,7 @@ details.qhelp > summary { list-style: none; width: 16px; height: 16px; display: 
 details.qhelp > summary::-webkit-details-marker { display: none; }
 details.qhelp > summary:hover, details.qhelp[open] > summary { color: var(--accent); }
 details.qhelp > summary .ico { width: 14px; height: 14px; }
-details.qhelp > .qhelp-text { position: absolute; z-index: 20; top: 20px; right: -8px; width: 240px; padding: var(--sp-2); font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-body); color: var(--text);
+details.qhelp > .qhelp-text { position: absolute; z-index: 20; top: 20px; right: 0; width: 240px; padding: var(--sp-2); font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-body); color: var(--text);
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 
 /* 提示条：默认 = 信息；.warn / .danger */
