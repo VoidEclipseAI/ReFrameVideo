@@ -10,7 +10,7 @@
   tasks = tasks.filter((t) => t && t.id && t.name && Number.isFinite(t.started));   // 旧格式（新前端 ui/task.js 存的，没有 started）丢掉
   tasks.forEach((t) => { if (t.busy) { t.busy = false; t.unknown = true; } });
   settings.pinned = settings.pinned !== false;
-  if (settings.open == null) settings.open = true;
+  if (settings.v !== 2) { settings.open = false; settings.v = 2; }   // 默认收成一行状态条（UI 重塑第 4 期：以前默认展开的也收一次）
 
   const col = document.getElementById("panelCol"), side = document.getElementById("sidebar");
   if (!col) return;
@@ -91,8 +91,11 @@
   function render(scroll = false) {
     const active = tasks.find((t) => t.busy);
     const last = tasks.at(-1);                                     // 标题栏上的状态（收起时也看得到）
-    q(".tw-state").textContent = active ? T("运行中 · ") + tname(active.name) + (queue.length ? T("（还有 ") + queue.length + T(" 个排队）") : "") : last && last.error ? T("上一个任务出错") : "";
+    const secs = active ? Math.max(0, Math.round((active.now || Date.now() / 1000) - active.started)) : 0;
+    q(".tw-state").textContent = active ? T("运行中 · ") + tname(active.name) + " · " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") +
+      (queue.length ? T("（还有 ") + queue.length + T(" 个排队）") : "") : last && last.error ? T("上一个任务出错") : T("没有任务");
     q(".tw-state").classList.toggle("err", !active && !!(last && last.error));
+    q(".tw-state").classList.toggle("idle", !active && !(last && last.error));
     win.classList.toggle("tw-busy", !!active);
     q(".tw-follow").classList.toggle("on", !manual);               // 跟随开着：按钮高亮
     const oldScroll = list.scrollTop;
@@ -258,7 +261,7 @@
   place();
   render();
   window.taskWindow = { update, request, notice, open: () => open(true), refresh: render, resetLayout: () => {
-    settings = { open: true, pinned: true, floating: false };
+    settings = { open: false, pinned: true, floating: false, v: 2 };
     win.style.removeProperty("--task-left"); place(); render();
   } };
   async function poll() {

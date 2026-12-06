@@ -516,11 +516,10 @@ $("#tfPaste").onclick = () => {
   if (!tfClip || !os.length) return;
   commit(os, (o0) => withClipTf(o0, (o) => { const old = { ...o.tf }; Object.assign(o.tf, tfClip); anchorFix(o, old); }), T("粘贴变换"));
 };
-// 变换面板里的翻转 / 还原：和左边工具栏、浮窗里的是同一个功能
+// 变换面板里的翻转 / 还原：和浮动条里的是同一个功能（tfAction）
 $("#propPanel").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tf]");
-  const btn = b && { flipH: "#flipHBtn", flipV: "#flipVBtn", reset: "#resetBtn" }[b.dataset.tf];
-  if (btn) $(btn).click();
+  if (b) tfAction(b.dataset.tf);
 });
 $("#opacity").oninput = () => {
   const o = selected()[0];
@@ -796,20 +795,21 @@ function select(id, add = false) {
   draw();
 }
 
-const tfButtons = {
-  flipHBtn: [T("水平翻转"), (o) => { o.tf.sx = -o.tf.sx; }],
-  flipVBtn: [T("垂直翻转"), (o) => { o.tf.sy = -o.tf.sy; }],
-  resetBtn: [T("还原变换"), (o) => { o.tf = { x: 0, y: 0, sx: 1, sy: 1, rot: 0 }; }],
+// 翻转 / 还原变换：变换面板（data-tf）和浮动条（ui/shell.js）都调这个
+const TF_ACTIONS = {
+  flipH: [T("水平翻转"), (o) => { o.tf.sx = -o.tf.sx; }],
+  flipV: [T("垂直翻转"), (o) => { o.tf.sy = -o.tf.sy; }],
+  reset: [T("还原变换"), (o) => { o.tf = { x: 0, y: 0, sx: 1, sy: 1, rot: 0 }; }],
 };
-for (const [id, [label, fn]] of Object.entries(tfButtons)) {
-  $("#" + id).onclick = () => {
-    const os = selected().filter((o) => !o.locked);
-    if (os.length) commit(os, (o) => withClipTf(o, fn), label);   // 分了片段的：改选中的那个片段
-  };
+function tfAction(name) {
+  const [label, fn] = TF_ACTIONS[name] || [];
+  const os = fn ? selected().filter((o) => !o.locked) : [];
+  if (os.length) commit(os, (o) => withClipTf(o, fn), label);   // 分了片段的：改选中的那个片段
 }
+window.tfAction = tfAction;
 $("#tintBtn").onclick = () => { S.tint = !S.tint; $("#tintBtn").classList.toggle("on", S.tint); draw(); };
 $("#zoneBtn").onclick = () => toggleZones();
-$("#helpBtn").onclick = $("#toolKeys").onclick = () => ($("#help").hidden = false);   // 顶栏 ? 和左边栏最下面的键盘图标都打开快捷键列表
+$("#helpBtn").onclick = () => ($("#help").hidden = false);   // 顶栏键盘图标：快捷键列表
 
 // ---------- 云端 API：图片生成 / 视频生成面板切到 API 时用；平台由用户按接口格式自己配（key 存在服务端本机文件）----------
 const FMT_NAME = { openai_edits: "OpenAI 改图", json_sync: "JSON 同步", async_task: "异步任务" };

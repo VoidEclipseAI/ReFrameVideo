@@ -35,6 +35,8 @@ window.UI_EN = {
   "✓ 已选用": "✓ Selected",
   "一次出几张候选（1–8）": "Number of candidates per run (1–8)",
   "上一个任务出错": "The previous task failed",
+  "没有任务": "No tasks",
+  "运行中 · ": "Running · ",
   "上一帧（,）": "Previous frame (,)",
   "上一帧": "Previous frame",
   "上中": "Top center",

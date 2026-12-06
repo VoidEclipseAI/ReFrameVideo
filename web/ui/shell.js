@@ -295,9 +295,9 @@
     if (has("startRefine")) startRefine(os[0].id);
   });
   q("#sbMerge")?.addEventListener("click", () => q("#mergeLayerBtn")?.click());
-  q("#sbReset")?.addEventListener("click", () => q("#resetBtn")?.click());
+  q("#sbReset")?.addEventListener("click", () => window.tfAction?.("reset"));
 
-  q("#sbFlip")?.addEventListener("click", () => q("#flipHBtn")?.click());
+  q("#sbFlip")?.addEventListener("click", () => window.tfAction?.("flipH"));
 
   // 缩放：图层宽 % 的绝对值（宽高比例照旧，翻转的正负号照旧）
   function scaleOf(o) { const t = typeof activeTf === "function" ? activeTf(o) : o.tf; return t ? Math.round(Math.abs(t.sx ?? 1) * 100) : 100; }   // 分了片段的：选中的那个片段
@@ -445,7 +445,7 @@
       if (nm && nm.trim()) apply((x) => { x.name = nm.trim(); }, T("改名"));
       return;
     }
-    if (act === "flipv") return q("#flipVBtn")?.click();
+    if (act === "flipv") return window.tfAction?.("flipV");
     if (act === "lock") { const all = selObjs().every((o) => !!o.locked); return apply((o) => { o.locked = !all; }, all ? T("解锁") : T("锁定")); }
     if (act === "del") return q("#delLayerBtn")?.click();
     if (act === "front" || act === "back") { if (has("zOrder")) zOrder(act); return; }

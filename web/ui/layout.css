@@ -351,6 +351,9 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 #taskWindow.tw-min { height: auto !important; }
 #taskWindow.tw-min .tw-body, #taskWindow.tw-min .tw-height { display: none; }
 #taskWindow.tw-min header { cursor: pointer; border-bottom: 0; }
+#taskWindow.tw-min header { height: var(--h-row); }                  /* 收起 = 一行状态条：只留状态和展开按钮 */
+#taskWindow.tw-min header :is(.tw-follow, .tw-float, .tw-pin) { display: none; }
+#taskWindow .tw-state.idle { color: var(--sub); }
 #taskWindow.tw-min.tw-busy header strong::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--accent); animation: pr-pulse 1.2s ease-in-out infinite; }
 
 
@@ -429,10 +432,9 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-selec
 #sidebar #maskPanel.disabled { opacity: 1; pointer-events: auto; }
 #maskPanel .mhead .ml { white-space: nowrap; }
 
-/* 窄屏：页面标签放不下名字时只显示图标 + 数字（名字在悬停提示里） */
+/* 窄屏：页面标签一直留名字，放不下时名字省略（整名在悬停提示里），不再只剩图标 */
 @media (max-width: 1280px) {
-  #tabList.ctabs > .dtab .dtab-lbl { display: none; }
-  #tabList.ctabs > .dtab { justify-content: center; }
+  #tabList.ctabs { grid-auto-columns: minmax(0, 1fr); }
+  #tabList.ctabs > .dtab { padding-left: 8px; }
 }
 
-#toolbar #toolGuide { margin-top: auto; }                       /* 教程 + 快捷键：贴在左边栏最下面 */
