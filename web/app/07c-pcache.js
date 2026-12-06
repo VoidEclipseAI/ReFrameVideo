@@ -11,7 +11,7 @@ function pcSig() {                                      // 影响画面的一切
   const fr = S.d.frame || { x: 0, y: 0, w: S.d.w, h: S.d.h };
   return JSON.stringify([
     S.pid, S.d.current, rev(), S.pw, S.bgVisible, S.tint, S.zones, S.zoneMode, S.zoneFocus ?? null, S.growLine || false,
-    [fr.x, fr.y, fr.w, fr.h, fr.crop ? [fr.crop.t, fr.crop.b] : 0], S.d.vseg || 0,
+    [fr.x, fr.y, fr.w, fr.h, fr.crop ? [fr.crop.t, fr.crop.b] : 0], S.d.vseg || 0, S.d.bg_clips || 0,
     objs().map((o) => [o.id, o.version, o.visible, o.opacity ?? 1, o.grow ?? 0, o.alpha || "", o.edge || "",
       o.start, o.end, o.z ?? 0, o.mask, [o.tf.x, o.tf.y, o.tf.sx, o.tf.sy, o.tf.rot],
       o.medits || 0, o.ext_masks || o.box_ext || 0, o.hole_rect || 0, o.box_redraw || 0, o.edge_fill || 0, o.off || 0, cleanKey(o), o.hole_dilate || 0, o.hole_t || 0, o.protect || 0, o.ring_redraw || 0, o.keep_masks || 0, o.clips || 0, o.clip_pad || 0, o.dup || 0]),
@@ -50,9 +50,10 @@ function pcChecker(ctx) {                               // 背景关掉时的透
 }
 function pcCompose(cv, i) {                             // 把这一帧现在显示的东西画进 cv（预览分辨率）
   const vid = S.compare ? "v0" : S.d.current;
-  const base = S.cache[vid] && S.cache[vid][i];
-  if (!base || !ready(base)) return false;
-  const W = base.naturalWidth, H = base.naturalHeight;
+  const gap = baseIdx(vid, i) < 0;                        // 背景片段之间的空档：没有底图，画棋盘格（尺寸借画面上 #base 现在的大小）
+  const base = gap ? null : S.cache[vid] && baseImg(vid, i), cvb = $("#base");
+  if (gap ? !cvb.width : !base || !ready(base)) return false;
+  const W = gap ? cvb.width : base.naturalWidth, H = gap ? cvb.height : base.naturalHeight;
   const kp = W / S.d.w;                                   // 预览像素 / 原画面像素
   // 画布 = 原视频和画幅的并集（画幅扩大时，图层移动 / 放大伸出原视频的部分也要缓存进去）；cv._pcBox 记它在原画面坐标里的位置
   const fr = getFrame(), crop = fr.crop;
@@ -66,7 +67,7 @@ function pcCompose(cv, i) {                             // 把这一帧现在显
   ctx.beginPath();                                        // 原画面只画裁切黑边后的那几行
   ctx.rect(ox, oy + (crop ? crop.t * kp : 0), W, H - (crop ? (crop.t + crop.b) * kp : 0));
   ctx.clip();
-  if (S.bgVisible) ctx.drawImage(base, ox, oy, W, H);
+  if (S.bgVisible && !gap) ctx.drawImage(base, ox, oy, W, H);
   else { ctx.fillStyle = pcChecker(ctx); ctx.fillRect(ox, oy, W, H); }
   ctx.restore();
   ctx.translate(ox, oy);                                  // 下面都按原画面坐标画（可以画到原视频外）

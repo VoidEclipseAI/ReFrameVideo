@@ -722,6 +722,8 @@ class Project:
             q.data["vseg"] = RT.vseg_clean({"cuts": cuts, "keep": [s for s in [0] + cuts if s + a in kept]}, k)
             if q.data["vseg"] is None:
                 q.data.pop("vseg")
+        if self.data.get("bg_clips") is not None:          # 背景片段同图层片段：按整段帧号算的，不带过去
+            log("背景分成了片段：切出来以后对不上，新项目里背景照原时间")
         log(f"带过来 {len(objs)} 个图层和画幅（第 {a}–{b} 帧 → 新项目第 0–{k - 1} 帧）")
 
     def log_action(self, act, **data):

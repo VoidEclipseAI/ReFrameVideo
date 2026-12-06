@@ -63,7 +63,8 @@ def layer_sig(p, vid=None, i=None):
     ext = lambda o: (o["ext_masks"] if isinstance(o.get("ext_masks"), list)                # 跟随蒙版 / 扩大重绘范围改了：首帧 / 尾帧也要重新取
                      else {k: v for k, v in (o.get("box_ext") or {}).items() if v})    # （只有旧 box_ext 的项目签名和以前一样）
     cr = p.crop_rows() if hasattr(p, "crop_rows") else None                       # 裁切黑边也算画幅：改了首帧 / 尾帧要重新取（没裁切黑边时签名和以前一样）
-    return json.dumps([vid, frame_rect(p) + (list(cr) if cr else [])] + [[o["id"], o.get("tf"), o.get("visible", True), o.get("z")] + ([ext(o)] if ext(o) else []) + (["off"] if o.get("off") else [])
+    bg = [["#bg", p.data["bg_clips"]]] if p.data.get("bg_clips") is not None else []   # 背景片段（没有时签名不变）
+    return json.dumps([vid, frame_rect(p) + (list(cr) if cr else [])] + bg + [[o["id"], o.get("tf"), o.get("visible", True), o.get("z")] + ([ext(o)] if ext(o) else []) + (["off"] if o.get("off") else [])
                                               + ([o["track"]] if o.get("track") else [])   # 运动蒙版的关键帧（没有时签名不变）
                                               + ([{"clips": o["clips"], "pad": o.get("clip_pad") or 0}] if o.get("clips") is not None else [])   # 图层片段（没有时签名不变）
                                               + (["dup"] if o.get("dup") else [])                        # 复制的图层（不留原位置空区）

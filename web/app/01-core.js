@@ -280,20 +280,27 @@ function previewIndices() {
 function preload(vid) {
   if (!S.cache[vid]) S.cache[vid] = lazyFrames(i => previewImage(frameUrl(vid, i), i), S.d.n);
   // 当前帧先请求，只预取紧邻帧，避免整段图片堵住参数更新。
-  for (const i of previewIndices())
-    if (i >= 0 && i < S.d.n) void S.cache[vid][i];
+  for (const i of previewIndices()) {
+    const j = baseIdx(vid, i);
+    if (j >= 0 && j < S.d.n) void S.cache[vid][j];
+  }
 }
+// 画面的底：当前版本按背景片段取（bgFrame，07h-retime.js；-1 = 这一帧没有背景，显示棋盘格）；原视频对比 / 整段缓存照帧号
+const baseIdx = (vid, i) => (S.d && vid === S.d.current && !S.refine && typeof bgFrame === "function" ? bgFrame(i) : i);   // 调整抠图：一律原画面
+const baseImg = (vid, i) => { const j = baseIdx(vid, i); return j < 0 ? null : S.cache[vid][j]; };
 
 // ---------- 帧缓存：静止时少量邻帧；播放时向前缓冲，避免整段请求 ----------
 const ghostCache = {};
 const CLEAN_FIELDS = ["fill_holes", "despeckle", "smooth_t"];           // 服务端 project.CLEAN_OPTS
 const cleanKey = (o) => CLEAN_FIELDS.map((k) => +(o[k] || 0)).join("-");
 const cropKey = () => { const c = S.d && S.d.frame && S.d.frame.crop; return c ? `${c.t}-${c.b}` : ""; };
-// orig = true：按原视频的时间取（原位置的洞用）；默认按调速后的时间（本体，07h-retime.js）。没调速时两者一样。
+// orig = true：按原视频的时间取（原位置的洞用；背景分了片段时按背景的时间，bgFrame）；默认按调速后的时间（本体，07h-retime.js）。没调速时两者一样。
 function ghostFrames(o, orig = false) {
   const split = JSON.stringify((o.parts || []).map(p=>[p.id,p.edits,p.medits,p.grow]));
   const cl = cleanKey(o);                                            // 蒙版清理（填充孔洞 / 去除杂点 / 帧间平滑）
-  const tm = orig ? null : timeMap(o), rk = tm ? retimeKey(o) : "";
+  const bm = orig && plateLayer(o) ? bgMap() : null;                // 背景片段：原视频里的图层，洞按背景那一帧
+  const tm = orig ? null : timeMap(o), rk = orig ? (bm ? "bg" + bgMapKey + JSON.stringify(S.d.vseg || 0) : "") : tm ? retimeKey(o) : "";
+  const at = bm ? bgFrame : tm ? (i) => tm[i] : (i) => i;
   // 图层 id 必须打头：修抠图存盘后（07-refine.js saveRefine）按「id:」前缀清掉这个图层的帧缓存。
   // 曾经把拆分信息放在最前面，前缀永远对不上，修完抠图画面不变（要刷新页面才看到），2026-11-15 修
   const key = `${o.id}:${split}:${o.edge || "sam"}:${o.grow ?? 0}:${o.alpha || ""}:${rev()}:${cropKey()}:${cl}:${rk}`;
@@ -301,7 +308,7 @@ function ghostFrames(o, orig = false) {
     o = { ...o, medits: { ...o.medits } };
     const pid = S.pid, crop = cropKey();
     ghostCache[key] = lazyFrames(i => {
-      const j = tm ? tm[i] : i;                                     // 图片按原视频帧号取（服务端缓存不用变）
+      const j = at(i);                                               // 图片按原视频帧号取（服务端缓存不用变）
       if (j < o.start || j > o.end) return null;
       return previewImage(`/api/p/${pid}/ghost/${o._inst_of || o.id}/${j}.png?a=${o.alpha || ""}&e=${o.edge || "sam"}&g=${o.grow ?? 0}&r=${rev()}&m=${(o.medits || {})[j] || 0}&c=${crop}&k=${cl}&split=${encodeURIComponent(split)}`, i);
     }, S.d.n);
@@ -329,10 +336,10 @@ function loadingText() {
   if (S.drag) return T('正在调整位置，松开鼠标后更新透明区域…');
   let total = 0, done = 0;
   const check = im => { if(im){total++;if(ready(im))done++;} };
-  check(S.cache[S.compare ? 'v0' : S.d.current]?.[S.i]);
+  if (S.cache[S.compare ? 'v0' : S.d.current]) check(baseImg(S.compare ? 'v0' : S.d.current, S.i));
   for (const o of objs()) if (o.visible || S.bgVisible) {
     check(ghostFrames(o)[S.i]);
-    if(S.bgVisible && isHole(o)){check(ghostFrames(o, true)[S.i]);check(holeSamFrames(o)[S.i]);}
+    if(S.bgVisible && isHole(o, S.i)){check(ghostFrames(o, true)[S.i]);check(holeSamFrames(o)[S.i]);}
   }
   if(done<total)return T`正在加载图层与透明遮罩 ${done}/${total}，当前画面尚未更新…`;
   if(!S.compare && !S.refine && (S.bgVisible||S.zones) && anyLifted() && !zoneDecoded.has(zoneKey(S.i, cellMode())))
@@ -432,7 +439,10 @@ function pruneExt() {                                             // 空的、�
 }
 
 // 原位置要挖洞的图层：隐藏或动过。停用的固定蒙版（shape + off）当它不存在
-function isHole(o) { return (!layerVisible(o) || !layerIdentity(o) || !!timeMap(o)) && !(o.shape && o.off) && !o.prefill && !o.protect && !layerSrc(o) && !isDup(o); }   // 导入素材 / 复制的图层：原视频里没有它，不挖洞；调速过的照原时间挖洞
+function isHole(o, i = S.fi ?? S.i) {                                // i：背景分了片段时，没动过的图层在本体和背景不是原视频同一帧的帧也挖洞
+  return ((!layerVisible(o) || !layerIdentity(o) || !!timeMap(o)) && !(o.shape && o.off) && !o.prefill && !o.protect && !layerSrc(o) && !isDup(o))
+    || (!!bgMap() && plateLayer(o) && !vsegKept(i) && bodyFrame(o, i) !== bgFrame(i));
+}   // 导入素材 / 复制的图层：原视频里没有它，不挖洞；调速过的照原时间挖洞
 function layerSrc(o) { return o.src || (o.parent_id && (S.d?.objects || []).find((p) => p.id === o.parent_id)?.src) || null; }   // 背景预填 / 保护蒙版图层不挖洞
 // 眼睛 / H：普通图层 = 显示 / 隐藏；固定蒙版（本来就隐藏 = 空区）= 启用 / 停用，不会变成显示原视频像素
 function toggleVis(x) { if (x.shape) x.off = x.off ? null : true; else x.visible = !x.visible; }

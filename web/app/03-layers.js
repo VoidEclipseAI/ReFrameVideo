@@ -67,13 +67,13 @@ function tlHead(o, sub) {                                            // 时间�
     (pic ? `<img class="tthumb" src="${layerThumb(o)}" alt="${esc(o.name)}" title="${esc(o.name)}${T("（点一下换回名字）")}">`
       : `<span class="tnm" title="${esc(o.name)}${o.shape ? "" : T("（点一下换成缩略图）")}">${esc(o.name)}</span>`) + `</div>`;
 }
-function tlBgRow() {                                                 // 背景轨道：眼睛 = 显示 / 隐藏背景（同图层列表），点名字 ⇄ 缩略图；轨道整段，点 / 拖 = 换帧
+function tlBgRow() {                                                 // 背景轨道：眼睛 = 显示 / 隐藏背景（同图层列表），点名字 ⇄ 缩略图；轨道 = 背景片段（07j-cliptrack.js，单行），空白处点 / 拖 = 换帧
   const pic = tlThumbs.has("bg");
   return `<div class="trow"><div class="thead tbg"><span class="ic teye bgeye ${S.bgVisible ? "" : "off"}" role="button" title="${T("显示 / 隐藏背景")}">${IC(S.bgVisible ? "eye" : "eye-off")}</span>` +
     `<span class="ic tlock" title="${T("背景固定不动")}">${IC("lock")}</span>` +
     (pic ? `<img class="tthumb" src="/api/p/${S.pid}/bgthumb/${S.d.current}.png?n=${objs().length}&r=${rev()}" alt="" title="${T("背景")}${T("（点一下换回名字）")}">`
       : `<span class="tnm" title="${T("原视频里所有图层以外的部分")}${T("（点一下换成缩略图）")}">${T("背景")}</span>`) +
-    `</div><div class="bar bgbar"><div class="bgseg" style="left:0;width:100%"><span class="bar-nm">${T("背景")}</span></div></div></div>`;
+    `</div>${clipBar(bgOwner())}</div>`;
 }
 const layerEye = (o) => commit([o], toggleVis, o.shape ? T("启用 / 停用蒙版") : T("显示 / 隐藏"));   // 图层列表和时间轴轨道头共用
 const layerLock = (o) => commit([o], (x) => { x.locked = !x.locked; }, T("锁定"));
@@ -724,8 +724,8 @@ function restore(states, label) {
   persist(states, label);
   afterChange();
 }
-function undo() { const e = S.undo.pop(); if (!e) return; S.redo.push(e); e.frame ? applyFrame(e.before) : e.vseg ? applyVseg(e.before) : restore(e.before, "撤销：" + e.label); setLog(T("撤销：") + e.label); }   // e.vseg：视频分段（07i-vseg.js）
-function redo() { const e = S.redo.pop(); if (!e) return; S.undo.push(e); e.frame ? applyFrame(e.after) : e.vseg ? applyVseg(e.after) : restore(e.after, "重做：" + e.label); setLog(T("重做：") + e.label); }
+function undo() { const e = S.undo.pop(); if (!e) return; S.redo.push(e); e.frame ? applyFrame(e.before) : e.vseg ? applyVseg(e.before) : e.bg ? applyBg(e.before) : restore(e.before, "撤销：" + e.label); setLog(T("撤销：") + e.label); }   // e.vseg：视频分段（07i-vseg.js）；e.bg：背景片段（07h-retime.js）
+function redo() { const e = S.redo.pop(); if (!e) return; S.undo.push(e); e.frame ? applyFrame(e.after) : e.vseg ? applyVseg(e.after) : e.bg ? applyBg(e.after) : restore(e.after, "重做：" + e.label); setLog(T("重做：") + e.label); }
 // 每个批次固定项目 ID；单条写入队列防止旧请求晚到覆盖新参数。
 const layerSaves = new Map();
 let saveRunning = null, saveTimer = null;

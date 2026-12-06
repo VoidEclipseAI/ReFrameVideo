@@ -12,14 +12,14 @@ const kScale = () => stageRect().w / S.d.w;
 // 一帧的背景和所有图层必须来自同一帧：全部加载好才切换，否则继续显示上一帧（快速动作时不会错位）
 const ready = (im) => !im || (im.complete && im.naturalWidth > 0 && im._decoded !== false);
 function frameReady(vid, i) {
-  let complete = ready(S.cache[vid][i]);
+  let complete = ready(baseImg(vid, i));
   if (S.compare) return complete;
   // Do not short-circuit: request every resource for this frame together.
   for (const o0 of vsegKept(i) ? [] : objs().flatMap((x) => [x, ...(clipViews(x) || [])])) {   // 视频分段「保持原视频」的帧：只显示原视频，不等图层；片段分身也要等
     const o = o0._clip ? o0 : effObj(o0);                          // 首帧 / 尾帧：蒙版字段用这张图的单图覆盖值
     if (!(o.visible || S.bgVisible)) continue;
     if (!ready(ghostFrames(o)[i])) complete = false;
-    if (S.bgVisible && isHole(o) && (!ready(ghostFrames(o, true)[i]) || !ready(holeSamFrames(o)[i]))) complete = false;
+    if (S.bgVisible && isHole(o, i) && (!ready(ghostFrames(o, true)[i]) || !ready(holeSamFrames(o)[i]))) complete = false;
   }
   if (S.tint && !S.refine && !ready(overlayFrame(i))) complete = false;
   // Playback must obey the same atomic frame rule as stepping.
@@ -45,13 +45,13 @@ function draw() {
     previewStatus(loadingText() || T('正在准备完整预览帧，当前画面尚未更新…'));
     return;
   }
-  const im = S.cache[vid][S.fi], cvb = $("#base");
+  const im = baseImg(vid, S.fi), cvb = $("#base"), gap = !im && baseIdx(vid, S.fi) < 0;   // gap：背景片段之间的空档（没有背景 = 棋盘格）
   if (ready(im) && im) {
     if (cvb.width !== im.naturalWidth || cvb.height !== im.naturalHeight) { cvb.width = im.naturalWidth; cvb.height = im.naturalHeight; }
     if (cvb._image !== im) { cvb.getContext("2d").drawImage(im, 0, 0); cvb._image = im; }
   }
   const kept = vsegKept(S.fi);                                     // 视频分段「保持原视频」的帧：只显示原视频（编辑都不生效）
-  cvb.style.visibility = (bg || pcv || kept) ? "visible" : "hidden";     // 隐藏背景：只剩抠出来的主体，底下是透明棋盘格（缓存帧本身就是整帧，照样要显示）
+  cvb.style.visibility = ((bg && !gap) || pcv || kept) ? "visible" : "hidden";     // 隐藏背景：只剩抠出来的主体，底下是透明棋盘格（缓存帧本身就是整帧，照样要显示）
   const r = stageRect();
   const box = { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" };
   const crop = getFrame().crop, ck = r.h / S.d.h;                 // 裁切黑边：黑边那几行整个不显示（原画面、图层、叠加层、修图都看不到）
@@ -68,7 +68,7 @@ function draw() {
   fc.hidden = S.compare;
   Object.assign(fc.style, { left: vv.x + fr.x * vv.z + "px", top: vv.y + fr.y * vv.z + "px",
                             width: fr.w * vv.z + "px", height: fr.h * vv.z + "px" });
-  $("#bgChecker").hidden = bg || pcv || kept;
+  $("#bgChecker").hidden = ((bg && !gap) || pcv || kept);
   $("#ov").hidden = S.compare || !S.tint || !!S.refine || pcv;
   Object.assign($("#zoneCv").style, { left: vv.x + fr.x * vv.z + "px", top: vv.y + fr.y * vv.z + "px",   // 叠加层按画幅大小（扩图区也标）
                                        width: fr.w * vv.z + "px", height: fr.h * vv.z + "px" });
@@ -427,7 +427,7 @@ const anyLifted = () => {
   if (!S.d) return false;
   const f = getFrame();
   return f.x !== 0 || f.y !== 0 || f.w !== S.d.w || f.h !== S.d.h ||
-    objs().some((o) => isHole(o) || ((layerSrc(o) || isDup(o)) && layerVisible(o)) || extList(o).some((m) => extOn(m)));   // 导入的素材 / 复制的图层本身就是改动
+    (bgMap() || []).some((f, i) => f !== i) || objs().some((o) => isHole(o) || ((layerSrc(o) || isDup(o)) && layerVisible(o)) || extList(o).some((m) => extOn(m)));   // 导入的素材 / 复制的图层本身就是改动
 };
 // 蒙版视图（A）：选中图层这一帧的蒙版（和生成用的同一份：清理、收缩 / 扩展、手动修改都算上），黑底白色，摆在原视频位置
 const mvTmp = document.createElement("canvas");

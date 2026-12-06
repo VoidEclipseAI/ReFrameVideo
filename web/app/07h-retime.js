@@ -220,3 +220,57 @@ async function duplicateLayer(o) {
       : `已复制「${o.name}」：副本原位置不留空区，可以单独移动 / 调速`);
   } catch (e) { setLog(e.message, true); }
 }
+
+// ---------- 背景片段（2026-12-06 用户定「背景也能切片段」；同服务端 clips.clean_bg / bg_map） ----------
+// 项目字段 bg_clips（没有 = 照原时间）：背景（原视频里图层以外的整幅画面）第 i 帧取原视频第 bgFrame(i) 帧，-1 = 这一帧没有背景（棋盘格，生成时整幅重绘）。
+// 背景只有一行、片段不重叠，没有自己的位置 / 重绘设置。图层照自己的时间；原视频里的图层原位置的洞按背景的时间（ghostFrames(o, true)）。
+// 时间轴上背景轨道用同一套片段编辑（07j-cliptrack.js 的 clOwner("bg") = bgOwner()），存到 /bg_clips（bgSet，能撤销）。
+let bgMapKey = "", bgMapVal = null;
+function bgMap() {                                                    // 每帧取原视频第几帧；照原时间 = null
+  const cl = S.d && S.d.bg_clips;
+  if (!cl) return null;
+  const k = JSON.stringify(cl) + ":" + S.d.n;
+  if (k !== bgMapKey) {
+    bgMapKey = k;
+    bgMapVal = new Array(S.d.n).fill(RT_ABSENT);
+    for (const c of cl) for (let t = Math.max(0, c.at); t < Math.min(S.d.n, c.at + c.len); t++) bgMapVal[t] = clipFrame(c, t);
+  }
+  return bgMapVal;
+}
+function bgFrame(i) {                                                 // 第 i 帧的背景取原视频第几帧（-1 = 没有背景）；视频分段「不编辑」的帧 = 原片第 i 帧
+  const m = bgMap();
+  return !m || vsegKept(i) ? i : m[i];
+}
+const plateLayer = (o) => !!o && !o.shape && !o.motion && !o.prefill && !o.protect && !o.bgswap && !layerSrc(o) && !isDup(o);   // 原视频里有它（洞跟着背景走）
+function bgOwner() {                                                  // 背景轨道当成一个「图层」交给片段编辑：整段原视频都能用
+  return { id: "bg", name: T("背景"), start: 0, end: S.d.n - 1, clips: S.d.bg_clips, color: "var(--cv-gray-3)" };
+}
+let bgTimer = null;
+function applyBg(v) {                                                 // 本地先改，存到服务端后分区叠加层按新背景重取
+  if (v) S.d.bg_clips = v; else delete S.d.bg_clips;
+  dropZoneCache();
+  clearTimeout(bgTimer);
+  const pid = S.pid;
+  bgTimer = setTimeout(() => api(`/api/p/${pid}/bg_clips`, { json: { clips: v || null } }).then(() => {
+    if (S.pid !== pid) return;
+    dropZoneCache();
+    draw();
+  }).catch((e) => setLog(e.message, true)), 150);
+  $("#undoBtn").disabled = !S.undo.length;
+  $("#redoBtn").disabled = !S.redo.length;
+  renderLayers();
+  draw();
+}
+function bgSet(list, label) {                                         // 改背景片段：能撤销（03-layers.js undo / redo 认 e.bg）；照原时间 = null
+  const n = S.d.n;
+  let after = list ? list.map((c) => ({ ...c, row: 0 })).sort((a, b) => a.at - b.at) : null;
+  if (after) for (let k = 1; k < after.length; k++)
+    if (after[k].at < after[k - 1].at + after[k - 1].len) return setLog(T("背景片段不能重叠"), true);
+  if (after && after.length === 1) { const c = after[0]; if (c.at === 0 && c.src === 0 && c.len === n && c.speed === 1 && !(c.ph || 0) && !c.rev) after = null; }
+  const before = (S.d.bg_clips && JSON.parse(JSON.stringify(S.d.bg_clips))) || null;
+  if (JSON.stringify(before) === JSON.stringify(after)) return renderLayers();
+  S.undo.push({ bg: true, before, after, label });
+  S.redo = [];
+  applyBg(after);
+  setLog(label);
+}

@@ -281,6 +281,14 @@ class _Layout:
         self.lifted = [o for o in objs if o["id"] not in self.src and o["id"] not in self.dup
                        and (not visible(o) or moved(o) or o["id"] in self.tm)]
         framed = frame_rect(project) != [0, 0, W, H]       # 只扩了画框（图层没动）也要能合成：画框外完全重绘
+        # 背景片段（clips.bg_map）：第 i 帧的底取原视频第 bm[i] 帧，没有片段的帧整幅是空区；原视频里的图层（plate）原位置的洞按背景的时间。
+        # 没动过的图层在本体时间 ≠ 背景时间的帧也留洞（bgholes，lifted_i）。蒙版图层画在输出帧上，不跟背景走
+        self.bm = CL.bg_map(project.data.get("bg_clips"), self.n)
+        mask_kind = lambda o: any(o.get(k) for k in ("shape", "motion", "prefill", "protect", "bgswap"))
+        self.plate = {o["id"] for o in objs if o["id"] not in self.src and o["id"] not in self.dup and not mask_kind(o)}
+        lifted_ids = {o["id"] for o in self.lifted}
+        self.bg_moved = self.bm is not None and any(f != i for i, f in enumerate(self.bm))   # 只是切开（每帧还是原来那帧）不算改动
+        self.bgholes = [o for o in objs if o["id"] in self.plate and o["id"] not in lifted_ids] if self.bm is not None else []
         self.shown = [o for o in objs if visible(o)]
         self.runout = {}                                   # 片段放完后接着画：{片段分身 id: (它最后一帧的外接框（原片坐标，含 pad）, 从第几帧起)}
         for o in self.shown:
@@ -301,7 +309,7 @@ class _Layout:
                 self.keep[o["id"]] = lst
         self.trim = set(self.shrink) | set(self.keep)
         added = any(o["id"] in self.src or o["id"] in self.dup for o in self.shown)   # 加进来的素材 / 复制的图层本身就是改动（没挪也能生成）
-        if not self.lifted and not framed and not self.trim and not added and not allow_unchanged:
+        if not self.lifted and not framed and not self.trim and not added and not self.bg_moved and not allow_unchanged:
             raise ValueError("图层都没动过：先在画面上移动 / 缩放 / 旋转，或隐藏物体，或改画框")
         # 视频分段（retime.vseg_*）：保持原视频的帧编辑都不生效、不重绘（画框外照样补画）
         self.kept = RT.vseg_kept(project.data.get("vseg"), self.n)
@@ -344,6 +352,33 @@ class _Layout:
         if i not in self._one:
             self._one[i] = self.project.frame(self.base, i)
         return self._one[i]
+
+    def hj(self, i):
+        """第 i 帧的背景取原视频第几帧（背景片段，clips.bg_map；负数 = 这一帧没有背景）。视频分段「不编辑」的帧 = 原片第 i 帧。"""
+        return i if self.bm is None or i in self.kept else self.bm[i]
+
+    def base_frame(self, i):
+        """第 i 帧粗剪的底（全分辨率）：背景那一帧原片；没有背景的帧 = 灰 128（整幅空区）。"""
+        j = self.hj(i)
+        if j < 0:
+            return np.full_like(self.frame(0), 128)
+        return self.frame(j)
+
+    def hole(self, oid, i):
+        """第 i 帧这个图层原位置的遮罩（这个布局的分辨率）：原视频里的图层按背景的时间（hj），蒙版图层按输出帧。"""
+        if oid not in self.plate:
+            return self.hmask(oid, i)
+        j = self.hj(i)
+        if j < 0:
+            return np.zeros((self.h, self.w), bool)
+        return self.hmask(oid, j)
+
+    def lifted_i(self, i):
+        """第 i 帧要留原位置空洞的图层：lifted + 背景调过速时本体这一帧和背景不是原视频同一帧的没动过的图层。"""
+        if not self.bgholes or i in self.kept:
+            return self.lifted
+        j = self.hj(i)
+        return self.lifted + [o for o in self.bgholes if self.bi(o["id"], i) != j]
 
     def bi(self, oid, i):
         """第 i 帧这个图层的本体取原视频第几帧（调速过的按 tm；负数 = 这一帧没有本体）。"""
@@ -432,7 +467,7 @@ class _Layout:
         m = np.zeros((self.h, self.w), bool)
         for o in self.objs:
             if o["id"] not in self.dup:
-                m |= self.hmask(o["id"], i)
+                m |= self.hole(o["id"], i)
         return m
 
     def alpha(self, oid, i):
@@ -457,6 +492,8 @@ class _Layout:
             full |= m
         for o in self.shown if own else ():              # 本体 = 看得见的图层自己的像素（移动过的扣掉边缘外扩那一圈）
             body |= own[o["id"]] & ~bands[o["id"]] if o["id"] in bands else own[o["id"]]
+        if self.hj(i) < 0:                               # 这一帧没有背景（背景片段之间的空档）：本体以外整幅都是空区
+            full |= ~body
         z = np.zeros((h, w), np.uint8)
         z[body] = BODY                                   # 本体不重绘
         z[full] = EMPTY                                  # 空区压过本体（边缘外扩那一圈）
@@ -486,8 +523,8 @@ class _Layout:
 
     def blue_box(self, i):
         box = np.zeros((self.h, self.w), np.uint8)
-        for o in self.lifted if i not in self.kept else ():
-            ys, xs = np.nonzero(self.hmask(o["id"], i))
+        for o in self.lifted_i(i) if i not in self.kept else ():
+            ys, xs = np.nonzero(self.hole(o["id"], i))
             if not len(xs):
                 continue
             pad = max(0, round((o.get("box_margin") or 0) * self.s))
@@ -528,11 +565,11 @@ class _Layout:
 
         def add(oid, m):
             out[oid] = out[oid] | m if oid in out else m
-        for o in self.lifted:                            # 原位置：空出来的洞 = 空区（粗剪里涂灰，完全重绘；不铺全景图、不模糊填充）
+        for o in self.lifted_i(i):                       # 原位置：空出来的洞 = 空区（粗剪里涂灰，完全重绘；不铺全景图、不模糊填充）
             b = self._hole_src(o, i)
             if b.any():                                  # 空区改成方块（不留人形：H3 / Qwen 会照人形空洞画出人）
                 # 往里收（空区扩展为负）最多收到这一帧物体自己的轮廓：原来的人不能从洞里露出来（和预览一样）
-                add(o["id"], (self._hole_grow(o, self._hole_shape(o, b)) | self.hmask(o["id"], i)) & ~covered)
+                add(o["id"], (self._hole_grow(o, self._hole_shape(o, b)) | self.hole(o["id"], i)) & ~covered)
         for oid, (bb, t1) in self.runout.items():         # 调速放完后：最后放到那一帧的外接框（跟着图层变换）= 空区，提示词里写成这个主体接着动
             if i >= t1:
                 add(oid + RUNOUT_KEY, self._runout_box(oid, bb) & ~covered)
@@ -620,15 +657,15 @@ class _Layout:
         return out > 0
 
     def _hole_src(self, o, i):
-        """原位置的洞（还没改形状）：空区时间扩展 hole_t = N 时取第 i−N…i+N 帧的并集（快动作时重绘范围不跟着每帧乱跳）。原时间（hmask）。"""
+        """原位置的洞（还没改形状）：空区时间扩展 hole_t = N 时取第 i−N…i+N 帧的并集（快动作时重绘范围不跟着每帧乱跳）。背景的时间（hole）。"""
         t = int(o.get("hole_t") or 0)
-        b = self.hmask(o["id"], i)
+        b = self.hole(o["id"], i)
         if t <= 0:
             return b
         b = b.copy()
         for j in range(max(0, i - t), min(self.n - 1, i + t) + 1):
             if j != i:
-                b |= self.hmask(o["id"], j)
+                b |= self.hole(o["id"], j)
         return b
 
     def _hole_grow(self, o, m):
@@ -923,6 +960,6 @@ def compose_still(project, i, layout=False):
     不铺背景图、不模糊、不用别的帧填；只有出候选时 Qwen 才补（空就是空）。"""
     L = _Layout(project, {}, allow_unchanged=True)
     z, empty = L.zones_i(i)
-    comp = L.frame(i).copy()
+    comp = L.base_frame(i).copy()
     L.paint_i(comp, i, empty)
     return (comp, z, L) if layout else (comp, z)

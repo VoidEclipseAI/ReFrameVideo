@@ -370,7 +370,7 @@ $("#projectSel").onchange = async (e) => {                         // 选了项�
 
 // ---------- 历史：项目的操作记录（操作记录log.jsonl），改图层 / 改画框可以恢复到那一步之前 ----------
 let histItems = [], histPid = null;
-const HIST_ACT = { layers: "改图层", frame: "改画框", merge: "合并", delete_layer: "删除图层", segment: "识别", generate_video: "生成视频", vseg: "整段分段" };
+const HIST_ACT = { layers: "改图层", frame: "改画框", merge: "合并", delete_layer: "删除图层", segment: "识别", generate_video: "生成视频", vseg: "整段分段", bg_clips: "背景片段" };
 function histText(e) {
   const names = (e.changes || []).map((c) => c.name).filter(Boolean);
   if (e.act === "layers") return (e.label || T("改图层")) + (names.length ? " · " + names.join("、") : "");
@@ -382,7 +382,7 @@ function histText(e) {
 }
 function histCan(e) {                                              // 能不能恢复：改图层（图层都还在）/ 改画框
   if (e.act === "frame") return !e.version || e.version === S.d.current;   // 别的版本的画框不套到这个版本上
-  if (e.act === "vseg") return true;                                // 视频分段是整个项目的（不分版本）
+  if (e.act === "vseg" || e.act === "bg_clips") return true;        // 视频分段 / 背景片段是整个项目的（不分版本）
   if (e.act !== "layers" || !e.changes?.length) return false;
   return e.changes.every((c) => obj(c.id));                      // 当前版本里还在的图层才能恢复
 }
@@ -409,6 +409,8 @@ $("#histList").addEventListener("click", (ev) => {
     commitFrame({ ...f, crop: f.crop || null }, T("恢复画框"));
   } else if (e.act === "vseg") {
     vsegSet(e.before || null, T("恢复整段分段"));
+  } else if (e.act === "bg_clips") {
+    bgSet(e.before || null, T("恢复背景片段"));
   } else {
     const before = Object.fromEntries(e.changes.map((c) => [c.id, c.before]));
     const os = e.changes.map((c) => obj(c.id)).filter(Boolean);

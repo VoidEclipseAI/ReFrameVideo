@@ -96,7 +96,8 @@ def prefill(project, c, comp, zones, rect, log):
         k = to_frame(m, rect, False) & (zones[i] == EMPTY)
         if not k.any():
             continue
-        bg = pano_to_frame(pano["img"], pano["T"], pano["Hs"][min(i, len(pano["Hs"]) - 1)], (W, H),
+        j = L.hj(i) if hasattr(L, "hj") and L.hj(i) >= 0 else i   # 背景片段：按这一帧背景取的原视频帧的镜头变换
+        bg = pano_to_frame(pano["img"], pano["T"], pano["Hs"][min(j, len(pano["Hs"]) - 1)], (W, H),
                            offset=(rect[0], oy), border=(128, 128, 128))
         comp[i][k] = bg[k]
         keep[i] = k

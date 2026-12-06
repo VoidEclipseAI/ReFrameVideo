@@ -26,7 +26,7 @@ def _pmap(fn, n):
         return list(ex.map(fn, range(n)))
 
 
-PREP_VER = 54                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
+PREP_VER = 55                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
 
 
 def prep_key(project, op):
@@ -38,7 +38,7 @@ def prep_key(project, op):
     objs = [[o["id"], o.get("mask"), o.get("alpha"), o.get("edge"), o.get("grow"), o.get("box_ext"), o.get("ext_masks"), o.get("keep_masks"), o.get("box_margin"), o.get("off"),
              [o.get(k) for k in MASK_OPTS], o.get("parts", []), o.get("edits"), sum((o.get("medits") or {}).values()), o.get("start"), o.get("end"), [o.get(k) for k in CLEAN_OPTS]]
             for o in sorted(project.objects_in(vid), key=lambda o: o["id"])]
-    raw = json.dumps([PREP_VER, IM.layer_sig(project, vid), objs, bool((project.data.get("trans") or {}).get("blue")), trans_opts(project), project.data.get("vseg")], sort_keys=True, default=str)
+    raw = json.dumps([PREP_VER, IM.layer_sig(project, vid), objs, bool((project.data.get("trans") or {}).get("blue")), trans_opts(project), project.data.get("vseg")] + ([project.data["bg_clips"]] if project.data.get("bg_clips") is not None else []), sort_keys=True, default=str)
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
@@ -101,6 +101,9 @@ def _build(project, op, log):
         + "".join(f"，{k} {len(v)} 个（{'、'.join(o['name'] for o in v)}）" for k, v in
                   (("分成片段", [o for o in shown if o["id"] in L.clipped and not o.get("parent_id")]),
                    ("复制", [o for o in shown if o["id"] in L.dup and not o.get("parent_id") and not o.get("_inst_of")])) if v))
+    if L.bm is not None:
+        gaps = sum(1 for i in range(n) if L.hj(i) < 0)
+        log(f"  背景分成片段：{len(project.data['bg_clips'])} 段，{gaps} 帧没有背景（整幅重绘），{len(L.bgholes)} 个没动的图层在和背景时间不同的帧也留原位置空区")
     if L.kept:
         segs = [f"{a}–{b}" for a, b, k in RT.vseg_segments(project.data.get("vseg"), n) if k]
         log(f"  整段分段：第 {', '.join(segs)} 帧不编辑（显示原片、不重绘）")
@@ -114,7 +117,7 @@ def _build(project, op, log):
     work = project.new_pass_dir(L.base)
     check_cancel()
     log("② 粗剪：人移走后的空洞、缺口、画框外都留灰 128，交给 H3 完全重绘（背景图只当参考图）")
-    comp = frames.copy()
+    comp = frames.copy() if L.bm is None else np.stack([L.base_frame(i) for i in range(n)])   # 背景片段：底取背景那一帧，没有背景的帧灰 128
     _pmap(lambda i: L.paint_i(comp[i], i, grey[i]), n)
     del grey
     rect = frame_rect(project)

@@ -226,7 +226,7 @@ def start_job(fn, name=None, pid=None):
 
 # ---------- 项目 ----------
 
-API_VERSION = 275       # 前端会检查：服务端比页面旧时提示重启
+API_VERSION = 276       # 前端会检查：服务端比页面旧时提示重启
 
 
 @app.get("/api/info")
@@ -901,7 +901,7 @@ def zone_map(pid: str, i: int, g: str = "", mode: str = "pixels"):
     p = proj(pid)
     if not 0 <= i < p.data["n"]:
         raise HTTPException(404, "没有这一帧")
-    sig = IM.edit_sig(p) + str(p.data.get("trans")) + str(p.data.get("vseg"))   # 过渡宽度只影响视频分区，不进 edit_sig（不让参考图过期）
+    sig = IM.edit_sig(p) + str(p.data.get("trans")) + str(p.data.get("vseg")) + str(p.data.get("bg_clips"))   # 过渡宽度只影响视频分区，不进 edit_sig（不让参考图过期）
     with _zone_lock:
         z = cell_overlay_map(p, i, sig, _zone_lock) if mode == "cells" else zone_overlay_map(p, i, sig, _zone_lock)
     if z is None:
@@ -2710,6 +2710,25 @@ def set_vseg(pid: str, body: dict = Body(...)):
     if before != v:
         p.log_action("vseg", before=before, after=v)
     return {"vseg": v}
+
+
+@app.post("/api/p/{pid}/bg_clips")
+def set_bg_clips(pid: str, body: dict = Body(...)):
+    """背景片段：{clips: [片段...] 或 null}（clips.clean_bg 规整：单行、不重叠、没有 tf / m）。返回规整后的值（照原时间 = null）。"""
+    p = proj(pid)
+    try:
+        v = CL.clean_bg(body.get("clips"), int(p.data["n"]))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    before = p.data.get("bg_clips")
+    if v is None:
+        p.data.pop("bg_clips", None)
+    else:
+        p.data["bg_clips"] = v
+    p.save()
+    if before != v:
+        p.log_action("bg_clips", before=before, after=v)
+    return {"bg_clips": v}
 
 
 @app.post("/api/p/{pid}/export_frame")

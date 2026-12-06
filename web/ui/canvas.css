@@ -378,8 +378,6 @@ body.img-cmp #imgBox { cursor: col-resize; }
 #objBars .cbar .clip.csel { opacity: 1; outline: 2px solid var(--text);   /* 选中：浅色主题黑、深色主题白 */ outline-offset: 0; z-index: 2; }
 #objBars .cbar .clip.hold { background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.35) 0 2px, transparent 2px 6px) !important; }
 #objBars .cbar .ch { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; background: rgba(255,255,255,.85); opacity: 0; }
-#objBars .bgbar { cursor: pointer; }
-#objBars .bgbar .bgseg { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-xs); background: var(--cv-gray-3); opacity: .55; }   /* 背景轨道：整段，不能拖（点 / 拖 = 换帧） */
 #objBars .snapline { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px solid var(--cv-yellow-2); pointer-events: none; z-index: 5; }   /* 吸附线（07j-cliptrack.js） */
 #objBars .cbar .ch[data-e="start"] { left: 0; border-radius: var(--radius-xs) 0 0 var(--radius-xs); }
 #objBars .cbar .ch[data-e="end"] { right: 0; border-radius: 0 var(--radius-xs) var(--radius-xs) 0; }

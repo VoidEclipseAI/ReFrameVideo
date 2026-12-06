@@ -243,3 +243,41 @@ def from_retime(rt, s, e, n):
     for c in clips:
         c["ph"] = round(max(0.0, c["ph"]), 9)
     return clips
+
+
+# ── 背景片段（2026-12-06 用户定「背景也能切片段」）：项目字段 bg_clips，同一套片段格式 ──
+# 背景 = 原视频里图层以外的整幅画面。第 t 帧的背景（粗剪的底）取原视频第 bg_map[t] 帧；没有片段的帧 = 背景整幅是空区（涂灰、重绘）。
+# 背景只有一行、片段不重叠（用户定），没有自己的位置 / 重绘设置（tf / m），没有放完后。
+# 图层照自己的时间：原位置的洞按背景的时间（第 t 帧的洞 = 原视频第 bg_map[t] 帧的遮罩），所以背景调过速时，
+# 没动过的图层在本体时间和背景时间不一样的帧也留洞（regions._Layout.lifted_i）。视频分段「不编辑」的帧照旧显示原片。
+# 前端 07h-retime.js bgMap 同一套。
+
+def clean_bg(clips, n):
+    """背景片段校验 + 规整：同 clean（原视频第 0..n-1 帧），去掉 tf / m、都放第 0 行、不能重叠。
+    照原时间 = None（字段删掉）；[] = 整段没有背景（全是空区）。不合格抛 ValueError。"""
+    if clips is None:
+        return None
+    if not isinstance(clips, list):
+        raise ValueError("片段格式不对")
+    clips = [{k: v for k, v in c.items() if k not in ("tf", "m")} if isinstance(c, dict) else c for c in clips]
+    out = clean(clips, n, 0, n - 1)
+    if not out:
+        return out
+    out = sorted((dict(c, row=0) for c in out), key=lambda c: c["at"])
+    for a, b in zip(out, out[1:]):
+        if b["at"] < a["at"] + a["len"]:
+            raise ValueError("背景片段不能重叠")
+    if len(out) == 1 and is_identity_timing(out[0], 0, n - 1):
+        return None
+    return out
+
+
+def bg_map(clips, n):
+    """背景每帧取原视频第几帧（没有片段的帧 = ABSENT）；没有背景片段（照原时间）= None。"""
+    if clips is None:
+        return None
+    m = [ABSENT] * n
+    for c in clips:
+        for t in range(max(0, c["at"]), min(n, c["at"] + c["len"])):
+            m[t] = frame_of(c, t)
+    return m

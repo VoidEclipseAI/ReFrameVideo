@@ -682,4 +682,7 @@ window.UI_EN_MSGS = {
   "  图层「{0}」第 {1} 帧起放完了：接着画同一个 {2}（{3}）": "  Layer \"{0}\" runs out at frame {1}: keep drawing the same {2} ({3})",
   "整段分段都设成了「不编辑」：没有要生成的帧": "Every segment is set to \"Not edited\": there are no frames to generate",
   "  整段分段：第 {0} 帧不编辑（显示原片、不重绘）": "  Segments: frames {0} not edited (original shown, not redrawn)",
+  "背景片段不能重叠": "Background clips cannot overlap",
+  "  背景分成片段：{0} 段，{1} 帧没有背景（整幅重绘），{2} 个没动的图层在和背景时间不同的帧也留原位置空区": "  Background split into {0} clips; {1} frames have no background (fully redrawn); {2} unmoved layers also leave an empty area where their time differs from the background",
+  "背景分成了片段：切出来以后对不上，新项目里背景照原时间": "The background was split into clips: they would not line up after cutting, so the new project uses original timing",
 };
