@@ -6,7 +6,7 @@
 // 图层没有 clips 时当成一个照原时间的片段（id "c0"），第一次编辑时才写进图层。
 // 片段自己的位置（tf）在画面上拖改是第三期；这里只显示「自己的位置」。
 
-const CL_ROW_H = 12, CL_ROW_GAP = 2;
+const CL_ROW_H = 20, CL_ROW_GAP = 2;   // 片段条高（canvas.css 的 .bar 也是 20）
 const clNewId = () => Math.random().toString(16).slice(2, 8);
 const clR9 = (x) => Math.round(x * 1e9) / 1e9;
 function clList(o) {                                                 // 图层的片段（没有 = 一个照原时间的片段）
