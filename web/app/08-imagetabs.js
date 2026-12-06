@@ -94,7 +94,7 @@ function renderTabs() {
   const kindIcon = (k) => (k === "bg" ? "image" : k === "card" ? "rect" : "image");
   $("#tabSub").innerHTML = onImg ? imgs.map((t) => {
     const ok = t.kind === "bg" ? !!(pn && pn.filled) : !!t.pick;
-    return T`<div class="dtab ${t.id === S.tab ? "on" : ""}" data-id="${esc(t.id)}" role="tab">${IC(kindIcon(t.kind))}<span class="dtab-lbl">${esc(imgLabel(t))}</span>${ok ? '<span class="ok">✓</span>' : ""}<span class="x" title="删除这个图片标签">${IC("x")}</span></div>`;
+    return T`<div class="dtab ${t.id === S.tab ? "on" : ""}" data-id="${esc(t.id)}" role="tab">${IC(kindIcon(t.kind))}<span class="dtab-lbl">${esc(imgLabel(t))}</span>${ok ? '<span class="ok">✓</span>' : ""}<span class="x" title="删除这个图片标签">${IC("trash")}</span></div>`;
   }).join("") + T`<button type="button" class="ctab-add tab-sub-add" title="新建图片：首帧 / 尾帧 / 背景图 / 资料卡" aria-label="新建图片">${IC("plus")}</button>` : onIres ? imgs.map((t) => {
     const k = t.kind === "bg" ? (pn ? (pn.filled ? T("已补全") : T("已提取")) : "0") : t.cands.length + T(" 张");
     const ok = t.kind === "bg" ? !!(pn && pn.filled) : !!t.pick;
@@ -181,7 +181,7 @@ function infoPrompt(p) {
 async function renderResInfo(r) {
   const box = $("#resInfo");
   const head = `<div class="ri-head"><b>${esc(resText(r.label))}</b>` +
-    T`<button type="button" class="ghostbtn ri-reveal" data-reveal="video" data-name="${esc(r.id)}" title="在资源管理器里选中这个视频文件">${IC("folder")} 在文件夹中显示</button></div>`;
+    T`<button type="button" class="ghostbtn ri-reveal" data-reveal="video" data-name="${esc(r.id)}" title="在资源管理器里选中这个视频文件">${IC("folder-reveal")} 在文件夹中显示</button></div>`;
   let info = resInfoCache.get(S.pid + r.id);
   if (!info) {
     box.innerHTML = head + T('<div class="sub">读取生成信息…</div>');
@@ -937,7 +937,7 @@ function renderIresInfo(it) {
   if (it.kind === "bg") {
     const pn = S.d.panorama || {}, c = bgCards().find((x) => x.name === pn.use) || bgCards()[0];
     box.innerHTML = c ? `<div class="ri-head"><b>${esc(T("背景图 · ") + c.label)}</b>` +
-      T`<button type="button" class="ghostbtn ri-reveal" data-reveal="background" data-name="${esc(c.name)}" title="在资源管理器里选中这张图">${IC("folder")} 在文件夹中显示</button></div>` +
+      T`<button type="button" class="ghostbtn ri-reveal" data-reveal="background" data-name="${esc(c.name)}" title="在资源管理器里选中这张图">${IC("folder-reveal")} 在文件夹中显示</button></div>` +
       infoPrompt(pn.pe_prompt) : "";
     return;
   }
@@ -945,7 +945,7 @@ function renderIresInfo(it) {
   if (!n) { box.innerHTML = ""; return; }
   const ci = (it.cand_info || {})[n] || {}, seed = ci.seed ?? (it.cand_seed || {})[n];
   box.innerHTML = `<div class="ri-head"><b>${esc(T`候选 #${it.cands.indexOf(n) + 1}`)}${it.pick === n ? T(" · 已选用") : T(" · 最新")}</b>` +
-    T`<button type="button" class="ghostbtn ri-reveal" data-reveal="image" data-name="${esc(n)}" title="在资源管理器里选中这张图">${IC("folder")} 在文件夹中显示</button></div>` +
+    T`<button type="button" class="ghostbtn ri-reveal" data-reveal="image" data-name="${esc(n)}" title="在资源管理器里选中这张图">${IC("folder-reveal")} 在文件夹中显示</button></div>` +
     (ci.upload ? infoRows([[T("来源"), T("上传的图")], [T("时间"), ci.time]])
       : infoRows([
         [T("生成时间"), ci.time || ""], [T("模型"), IMG_MODEL[ci.model] || ci.model || ""],

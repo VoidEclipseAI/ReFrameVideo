@@ -11,7 +11,7 @@ function renderLayers() {
       <span class="ic kind" title="主体扩绘区">${IC("expand")}</span>
       <div class="meta"><div class="nm" title="${esc(uiLanguage === "en" ? `Subject extension of "${o.name}" (double-click to rename)` : `跟随「${o.name}」的主体扩绘区（双击改名）`)}">${esc(m.name || T("主体扩绘区"))}</div>
         <div class="rg">${frIn(m.start ?? 0, m.end ?? S.d.n - 1)}<span class="rg-x">${["t", "b", "l", "r"].filter((k) => m[k] > 0).map((k) => ({ t: T("上"), b: T("下"), l: T("左"), r: T("右") })[k] + " " + m[k] + " px").join(" · ") || T("未拉开")}</span></div></div>
-      <span class="ic extdel" role="button" title="删除这个主体扩绘区">${IC("x")}</span>
+      <span class="ic extdel" role="button" title="删除这个主体扩绘区">${IC("trash")}</span>
     </div>`;
   // 主体局部保留（keep_masks）：和主体扩绘区一样作为从蒙版列在主体下面
   const keepSel = (o, m) => S.sel.has(o.id) && (S.keepSel || {})[o.id] === m.id;
@@ -20,7 +20,7 @@ function renderLayers() {
       <span class="ic kind" title="主体局部保留"><i class="keep-kind"></i></span>
       <div class="meta"><div class="nm" title="${esc(uiLanguage === "en" ? `Subject keep area of "${o.name}": kept inside, redrawn outside (double-click to rename)` : `「${o.name}」的主体局部保留：范围里保留，范围外重绘（双击改名）`)}">${esc(m.name)}</div>
         <div class="rg">${frIn(m.start ?? 0, m.end ?? S.d.n - 1)}</div></div>
-      <span class="ic extdel keepdel" role="button" title="删除这个主体局部保留">${IC("x")}</span>
+      <span class="ic extdel keepdel" role="button" title="删除这个主体局部保留">${IC("trash")}</span>
     </div>`;
   $("#layerList").innerHTML = (list.length ? list.map((o) => T`
     <div class="layer ${o.parent_id ? "child-layer" : ""} ${S.sel.has(o.id) ? "sel" : ""} ${(o.shape ? !o.off : o.visible) ? "" : "hidden"}" data-id="${o.id}" draggable="true">
@@ -31,7 +31,7 @@ function renderLayers() {
       <div class="meta">
         <div class="nm" title="${esc(o.name)}（双击改名）">${esc(o.name)}</div>
         <div class="rg"><span class="sw" style="background:${o.color}"></span>${o.shape && !o.motion ? frIn(o.start, o.end) : T`<span title="出现的帧">${(bodySpan(o) || ["–", "–"]).join("–")}</span>`}
-          ${isIdentity(o.tf) ? "" : T`<span class="flag" title="已移动 / 缩放 / 翻转">${IC("move")}</span>`}${o.clips ? T`<span class="flag" title="分了片段">${IC("clock")}</span>` : ""}${o.dup ? T`<span class="flag" title="复制的图层：原位置不留空区">${IC("copy")}</span>` : ""}${o.alpha || o.shape ? "" : T`<span class="flag warn" title="没有柔边，只有 硬边">${IC("scan")}</span>`}</div>
+          ${isIdentity(o.tf) ? "" : T`<span class="flag" title="已移动 / 缩放 / 翻转">${IC("move")}</span>`}${o.clips ? T`<span class="flag" title="分了片段">${IC("clock")}</span>` : ""}${o.dup ? T`<span class="flag" title="复制的图层：原位置不留空区">${IC("copy")}</span>` : ""}${o.alpha || o.shape ? "" : T`<span class="flag warn" title="没有柔边，只有 硬边">${IC("info")}</span>`}</div>
       </div>
       ${!o.shape && !o.parent_id ? T`<button type="button" class="ic part-add" data-parent="${o.id}" title="添加主体扩绘区 / 主体抠图拆分" aria-label="添加">${IC("plus")}</button>` : ""}
       <span class="ic more" role="button" title="更多操作">${IC("more")}</span>
@@ -647,7 +647,7 @@ function renderExtList(o) {
       `<div class="ei-row ei-head">` + T`<input type="checkbox" class="e-on" ${m.off ? "" : "checked"} title="启用（关掉 = 当它不存在）">` +
       `<span class="sl-n" title="${esc(m.name || "")}">${esc(m.name || T("主体扩绘区"))}</span>` +
       (empty ? T`<span class="ei-hint">还没拉开</span>` : "") +
-      T`<button type="button" class="ic e-del" title="删除这个主体扩绘区">${IC("x")}</button></div>` +
+      T`<button type="button" class="ic e-del" title="删除这个主体扩绘区">${IC("trash")}</button></div>` +
       `<div class="ei-row ei-sides">` + EXT_SIDES.map((s) => `<label>${T(EXT_SIDE_NAME[s])} <small class="ei-u">px</small>` + num(s, m[s] || 0, 0, 4000, T(`往${EXT_SIDE_NAME[s]}拉出多少像素（原视频像素）`)) + "</label>").join("") + `</div>` +
       `<div class="ei-row ei-frames">` + T`<span class="ei-l">帧</span>` + num("start", m.start ?? 0, 0, n - 1, T("起始帧")) + " – " + num("end", m.end ?? n - 1, 0, n - 1, T("结束帧")) +
       T`<label class="ei-cont" title="填充间隙：主体轮廓和拉开的边之间的空隙也重绘（这一个主体扩绘区自己的设置）"><input type="checkbox" class="e-cont" ${m.cont !== false ? "checked" : ""}> 填充间隙</label></div>` +
@@ -1145,7 +1145,7 @@ function renderSubExtras(o) {
   $("#keepList").innerHTML = kl.map((m) => `<div class="sl-item${m.off ? " off" : ""}" data-kid="${esc(m.id)}">` +   // 两行：启用 · 名字 · × / 帧 起–止
     `<div class="sl-row">` + T`<input type="checkbox" class="k-on" ${m.off ? "" : "checked"} title="启用（关掉 = 当它不存在）">` +
     `<span class="sl-n" title="${esc(m.name)}">${esc(m.name)}</span>` +
-    T`<button type="button" class="ic k-del" title="删除这个主体局部保留">${IC("x")}</button></div>` +
+    T`<button type="button" class="ic k-del" title="删除这个主体局部保留">${IC("trash")}</button></div>` +
     `<div class="sl-row sl-fr">` + T`<span class="sl-l">帧</span><input class="k-a" type="number" min="0" max="${n - 1}" value="${m.start ?? 0}" title="起始帧"> – <input class="k-b" type="number" min="0" max="${n - 1}" value="${m.end ?? n - 1}" title="结束帧">` + `</div></div>`).join("");
   const isPart = !!(o && o.parent_id);
   $("#partNew").hidden = !subj || isPart;                           // 只支持一层：部位里不能再加部位
