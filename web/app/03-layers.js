@@ -396,7 +396,7 @@ function renderProps() {
   }
   loadMaskStats(o);
   if (typeof renderTimePanel === "function") renderTimePanel();   // 「时间」面板（07h-retime.js）
-  if (typeof renderVseg === "function") renderVseg();             // 「时间」面板的视频分段（07i-vseg.js）
+  if (typeof renderMaskRanges === "function") renderMaskRanges(); // 「时间」组的蒙版帧范围（07i-timeside.js）
 }
 // 重绘范围：这个图层造成的空区在哪些帧、占原视频多少（服务端估算，改了设置 0.6 秒后重算）
 let statsTimer = 0, statsSig = "";
@@ -724,8 +724,8 @@ function restore(states, label) {
   persist(states, label);
   afterChange();
 }
-function undo() { const e = S.undo.pop(); if (!e) return; S.redo.push(e); e.frame ? applyFrame(e.before) : e.vseg ? applyVseg(e.before) : e.bg ? applyBg(e.before) : restore(e.before, "撤销：" + e.label); setLog(T("撤销：") + e.label); }   // e.vseg：视频分段（07i-vseg.js）；e.bg：背景片段（07h-retime.js）
-function redo() { const e = S.redo.pop(); if (!e) return; S.undo.push(e); e.frame ? applyFrame(e.after) : e.vseg ? applyVseg(e.after) : e.bg ? applyBg(e.after) : restore(e.after, "重做：" + e.label); setLog(T("重做：") + e.label); }
+function undo() { const e = S.undo.pop(); if (!e) return; S.redo.push(e); e.frame ? applyFrame(e.before) : e.bg ? applyBg(e.before) : restore(e.before, "撤销：" + e.label); setLog(T("撤销：") + e.label); }   // e.bg：背景片段（07h-retime.js）
+function redo() { const e = S.redo.pop(); if (!e) return; S.undo.push(e); e.frame ? applyFrame(e.after) : e.bg ? applyBg(e.after) : restore(e.after, "重做：" + e.label); setLog(T("重做：") + e.label); }
 // 每个批次固定项目 ID；单条写入队列防止旧请求晚到覆盖新参数。
 const layerSaves = new Map();
 let saveRunning = null, saveTimer = null;
@@ -1018,7 +1018,7 @@ $("#objBars").addEventListener("click", (e) => {
   try { const v = +localStorage.getItem(KEY); if (v) set(v); } catch {}
   g.addEventListener("pointerdown", (e) => {
     e.preventDefault(); g.setPointerCapture(e.pointerId);
-    const top = parseFloat(getComputedStyle($("#timeline")).getPropertyValue("--tltop")) || 0;   // 上面的时间尺 + 原视频两行（canvas.css）
+    const top = parseFloat(getComputedStyle($("#timeline")).getPropertyValue("--tltop")) || 0;   // 上面的时间尺（canvas.css）
     const y0 = e.clientY, h0 = $("#tlScroll").getBoundingClientRect().height - top;
     const mv = (ev) => set(h0 + (y0 - ev.clientY));                 // 往上拖 = 变高（画面跟着变矮）
     const up = () => {

@@ -1179,17 +1179,6 @@ body #sidebar #layerList input.fr { min-height: 0; height: 20px; padding: 0 2px;
 .rt-seg.on { outline: 1px solid var(--accent, var(--cv-blue-2)); }
 .rt-seg input { width: 56px; }
 
-/* 视频分段（07i-vseg.js）：「时间」面板的分段列表 + 时间轴「分段」一行（保持原视频的段是斜线） */
-.vseg-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
-.vseg-list:empty { display: none; }
-.vseg-row { display: grid; grid-template-columns: 1fr auto 28px; gap: 6px; align-items: center; padding: 2px 4px; border-radius: var(--radius-s); font-size: var(--fs-body); cursor: pointer; }
-.vseg-row.on { outline: 1px solid var(--accent, var(--cv-blue-2)); }
-#vsegTrack { position: relative; height: 12px; }
-#vsegTrack .vseg-seg { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-xs); background: var(--cv-slate); opacity: .8; cursor: pointer; }
-#vsegTrack .vseg-seg.kept { background: var(--stage-1) repeating-linear-gradient(45deg, rgba(255,255,255,.22) 0 3px, transparent 3px 7px); }
-#vsegTrack .vseg-seg.on { opacity: 1; outline: 1px solid var(--c-white); outline-offset: 1px; }
-#vsegTrack .vseg-cut { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -2px; background: var(--c-white); border: 1px solid var(--cv-gray-dark); cursor: ew-resize; z-index: 3; }
-.vseg-row input { width: 56px; }
 /* 片段面板：跟随图层 / 单独设置（同生成面板的 .seg 二选一）；两行区间「成片里 / 用原视频」 */
 #clipProps .cl-own { margin: 2px 0 4px; }
 #clipProps .cl-own-note { font-size: var(--fs-caption); margin-bottom: 8px; }

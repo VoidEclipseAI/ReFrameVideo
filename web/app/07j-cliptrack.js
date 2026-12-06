@@ -192,7 +192,7 @@ $("#objBars").addEventListener("mousedown", (e) => {
 // 边界用「片段从第 at 帧开始、到第 at+len 帧之前结束」：吸到播放头 = 从播放头这一帧开始 / 在播放头之前结束
 const CL_SNAP_PX = 10;
 function clSnapTargets(oid, cid) {
-  const t = [0, S.d.n, S.fi ?? S.i, ...(S.d.vseg ? S.d.vseg.cuts : [])];
+  const t = [0, S.d.n, S.fi ?? S.i];
   for (const o of [...objs().filter((x) => !x.parent_id && canRetime(x)), bgOwner()]) for (const c of clList(o)) if (!(o.id === oid && c.id === cid)) t.push(c.at, c.at + c.len);
   return t;
 }
@@ -260,11 +260,11 @@ $("#objBars").addEventListener("contextmenu", (e) => {
 
 // 点时间轴 / 「时间」面板以外的地方：Delete 不再删片段（删图层照旧）
 addEventListener("mousedown", (e) => {
-  if (!e.target.closest?.("#objBars .clip, #vsegTrack, #timePanel, #vsegPanel, #splitBtn")) S.clipFocus = null;
+  if (!e.target.closest?.("#objBars .clip, #timePanel, #splitBtn")) S.clipFocus = null;
 }, true);
 
 // ---------- 播放头竖线贯穿图层轨道；点轨道空白处 / 拖 = 换帧 ----------
-// 竖线放在 #objBars 里（renderLayers 重写它的内容后再放回去），「原视频」轨里另有一条 .vseg-ph（renderVseg 画）
+// 竖线放在 #objBars 里（renderLayers 重写它的内容后再放回去）
 const PLAY_LINE = $("#playLine");
 function placePlayLine() {
   if (!S.d) { PLAY_LINE.hidden = true; return; }
@@ -272,8 +272,6 @@ function placePlayLine() {
   if (PLAY_LINE.parentNode !== bars) bars.appendChild(PLAY_LINE);
   PLAY_LINE.hidden = false;
   PLAY_LINE.style.left = `calc(var(--tlhead) + (100% - var(--tlhead)) * ${k})`;
-  const v = $("#vsegTrack .vseg-ph");
-  if (v) v.style.left = k * 100 + "%";
   renderTicks();
   const i = S.fi ?? S.i;
   if (i !== plLastI) { plLastI = i; if (tlZ > 1) followPlayhead(k); }   // 换帧了（播放 / 方向键 / 点）：播放头出了可见范围就滚过去
@@ -395,7 +393,6 @@ function clDelete(o) {
 function clipKey(e, ctrl) {                                          // 04-interact.js 的快捷键先问这里；处理了返回 true
   if (ctrl && !e.shiftKey && e.key.toLowerCase() === "b") {
     e.preventDefault();
-    if (S.clipFocus === "vseg") { $("#vsegCut").click(); return true; }
     if (S.clipFocus === "clip" && S.clipSel && S.clipSel.oid === "bg") { clSplit(bgOwner()); return true; }   // 选中了背景片段：切背景
     const os = selected();
     if (os.length === 1 && canRetime(os[0])) clSplit(os[0]);
@@ -472,13 +469,3 @@ $("#rtClips").addEventListener("click", (e) => {                     // 点片�
   S.clipFocus = "clip";
   renderLayers();
 });
-
-// ---------- 「原视频」轨（视频分段）：点一段 = 选中它（Ctrl+B 切原视频） ----------
-$("#vsegTrack").addEventListener("mousedown", (e) => {
-  if (!S.d || e.button !== 0 || e.target.closest(".vseg-cut")) return;
-  const seg = e.target.closest(".vseg-seg");
-  S.clipFocus = "vseg";
-  S.vsegSel = seg ? +seg.dataset.k : null;
-  S.clipSel = null;
-  renderVseg();
-}, true);

@@ -18,7 +18,6 @@ from PIL import Image
 
 from project import obj_word
 from regions import MASK_OPTS, MASK_OPTS_V1, frame_rect
-import retime as RT
 
 KINDS = {"first": "首帧", "last": "尾帧", "bg": "背景图", "card": "资料卡", "key": "关键帧"}
 STILLS = ("first", "last", "key")   # 视频里某一帧的画面（按图层摆放取）：首帧 = 第 0 帧、尾帧 = 最后一帧、关键帧 = 建的时候播放头停的那一帧
@@ -52,13 +51,9 @@ def folder(p, iid):
 HOLE_OPTS = MASK_OPTS   # 空区处理的选项：改了首帧 / 尾帧要重新取（没开的不进签名，加新选项不让旧选用过期）
 
 
-def layer_sig(p, vid=None, i=None):
-    """某个版本（默认当前）的图层状态（变换、显示、层级）。首帧 / 尾帧取完之后图层又被改过，就提示重新取。
-    i = 这张图取的是视频第几帧（still_sig）：这一帧在视频分段里「保持原视频」时画面就是原片，签名只看画框，图层怎么改都不过期。"""
+def layer_sig(p, vid=None):
+    """某个版本（默认当前）的图层状态（变换、显示、层级）。首帧 / 尾帧取完之后图层又被改过，就提示重新取。"""
     vid = vid or p.data["current"]
-    if i is not None and p.data.get("vseg") and i in RT.vseg_kept(p.data["vseg"], p.data["n"]):
-        cr = p.crop_rows() if hasattr(p, "crop_rows") else None
-        return json.dumps([vid, frame_rect(p) + (list(cr) if cr else []), ["#vseg", None, "kept"]], sort_keys=True)
     objs = sorted((o for o in p.objects_in(vid) if not o.get("prefill")), key=lambda o: o["id"])   # 背景预填只影响视频生成，不让首帧 / 尾帧过期
     ext = lambda o: (o["ext_masks"] if isinstance(o.get("ext_masks"), list)                # 跟随蒙版 / 扩大重绘范围改了：首帧 / 尾帧也要重新取
                      else {k: v for k, v in (o.get("box_ext") or {}).items() if v})    # （只有旧 box_ext 的项目签名和以前一样）
@@ -78,12 +73,9 @@ def PROJ_CLEAN(o):
     return clean_opts(o)
 
 
-def edit_sig(p, vid=None, i=None):
-    """视频里图层的全部编辑（摆放 + 蒙版 + 空区处理 + 重绘区外扩 + 手动修改）：任何一项改了，某一帧的画面 / 空区就会变。
-    i 同 layer_sig：第 i 帧保持原视频时只看画框。"""
+def edit_sig(p, vid=None):
+    """视频里图层的全部编辑（摆放 + 蒙版 + 空区处理 + 重绘区外扩 + 手动修改）：任何一项改了，某一帧的画面 / 空区就会变。"""
     objs = [o for o in p.objects_in(vid or p.data["current"]) if not o.get("prefill")]
-    if i is not None and p.data.get("vseg") and i in RT.vseg_kept(p.data["vseg"], p.data["n"]):
-        return layer_sig(p, vid, i)
     return layer_sig(p, vid) + json.dumps([[o["id"], o.get("edge"), o.get("grow"), o.get("box_ext"),
                                        [None] + [o.get(k) for k in MASK_OPTS_V1] + [{k: o[k] for k in MASK_OPTS[len(MASK_OPTS_V1):] if o.get(k)}][:any(o.get(k) for k in MASK_OPTS[len(MASK_OPTS_V1):])], o.get("edits"), sum((o.get("medits") or {}).values())] + ([o["parts"]] if o.get("parts") else [])
                                       + ([o["ext_masks"]] if o.get("ext_masks") else [])
@@ -122,8 +114,8 @@ def sig_close(a, b):
 
 
 def still_sig(p, it, vid=None):
-    """这张参考图（首帧 / 尾帧 / 关键帧按它那一帧；背景图、资料卡 = 整段）现在的图层签名。"""
-    return layer_sig(p, vid, still_index(p, it) if it["kind"] in STILLS else None)
+    """这张参考图现在的图层签名。"""
+    return layer_sig(p, vid)
 
 
 def anchors(p, vid=None):

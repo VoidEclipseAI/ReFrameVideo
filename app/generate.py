@@ -397,7 +397,7 @@ def prepare_compose(project, engine, op, log, build_prompt=True, mention_fmt=Non
             log(f"  不传{IM.KINDS[end]}（没勾）")
             continue
         f = IM.picked_path(project, end, vid=c["base"])
-        stale = f and not IM.sig_close(IM.pick_sig(IM.find(project, end, vid=c["base"])), IM.layer_sig(project, c["base"], i))   # 只挪了几个像素不算改过
+        stale = f and not IM.sig_close(IM.pick_sig(IM.find(project, end, vid=c["base"])), IM.layer_sig(project, c["base"]))   # 只挪了几个像素不算改过
         if stale and want is True:
             log(f"  {IM.KINDS[end]}是按旧的图层摆放取的，勾了照样用")
         elif stale:
@@ -425,7 +425,7 @@ def prepare_compose(project, engine, op, log, build_prompt=True, mention_fmt=Non
         f = IM.item_pick_path(project, it)
         if not f:
             continue
-        if not IM.sig_close(IM.pick_sig(it), IM.layer_sig(project, c["base"], i)):
+        if not IM.sig_close(IM.pick_sig(it), IM.layer_sig(project, c["base"])):
             if want is True:
                 log(f"  {name}是按旧的图层摆放取的，勾了照样用")
             else:

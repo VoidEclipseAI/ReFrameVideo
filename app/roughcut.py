@@ -14,7 +14,6 @@ from PIL import Image
 
 from engine import check_cancel
 from project import CLEAN_OPTS, write_video
-import retime as RT
 from regions import BODY, EMPTY, MASK_OPTS, REDRAW, TRANS, _Layout, cell_zones, frame_one, frame_rect, redrawn, trans_opts, zone_overlay
 
 
@@ -26,7 +25,7 @@ def _pmap(fn, n):
         return list(ex.map(fn, range(n)))
 
 
-PREP_VER = 55                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
+PREP_VER = 56                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
 
 
 def prep_key(project, op):
@@ -38,7 +37,7 @@ def prep_key(project, op):
     objs = [[o["id"], o.get("mask"), o.get("alpha"), o.get("edge"), o.get("grow"), o.get("box_ext"), o.get("ext_masks"), o.get("keep_masks"), o.get("box_margin"), o.get("off"),
              [o.get(k) for k in MASK_OPTS], o.get("parts", []), o.get("edits"), sum((o.get("medits") or {}).values()), o.get("start"), o.get("end"), [o.get(k) for k in CLEAN_OPTS]]
             for o in sorted(project.objects_in(vid), key=lambda o: o["id"])]
-    raw = json.dumps([PREP_VER, IM.layer_sig(project, vid), objs, bool((project.data.get("trans") or {}).get("blue")), trans_opts(project), project.data.get("vseg")] + ([project.data["bg_clips"]] if project.data.get("bg_clips") is not None else []), sort_keys=True, default=str)
+    raw = json.dumps([PREP_VER, IM.layer_sig(project, vid), objs, bool((project.data.get("trans") or {}).get("blue")), trans_opts(project)] + ([project.data["bg_clips"]] if project.data.get("bg_clips") is not None else []), sort_keys=True, default=str)
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
@@ -104,9 +103,6 @@ def _build(project, op, log):
     if L.bm is not None:
         gaps = sum(1 for i in range(n) if L.hj(i) < 0)
         log(f"  背景分成片段：{len(project.data['bg_clips'])} 段，{gaps} 帧没有背景（整幅重绘），{len(L.bgholes)} 个没动的图层在和背景时间不同的帧也留原位置空区")
-    if L.kept:
-        segs = [f"{a}–{b}" for a, b, k in RT.vseg_segments(project.data.get("vseg"), n) if k]
-        log(f"  整段分段：第 {', '.join(segs)} 帧不编辑（显示原片、不重绘）")
     zones = np.zeros((n, h, w), np.uint8)                # 区号：KEEP / REDRAW / EMPTY / BODY / TRANS（regions.py）
     grey = np.zeros((n, h, w), bool)                     # 粗剪里涂灰 128 的地方
     def zi(i):

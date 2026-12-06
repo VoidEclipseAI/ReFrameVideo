@@ -229,8 +229,7 @@ function drawTimeline() {
   $("#range").style.width = Math.max(fx(S.end) - fx(S.start), 0.5) + "%";
   $("#playhead").style.left = fx(S.fi ?? S.i) + "%";
   if (typeof placePlayLine === "function") placePlayLine();      // 播放头竖线贯穿图层轨道（07j-cliptrack.js）
-  if (typeof vsegMarkCur === "function") vsegMarkCur();
-  if (typeof renderTlPanel === "function") renderTlPanel();        // 「时间」组的时间轴面板（07i-vseg.js）
+  if (typeof renderTlPanel === "function") renderTlPanel();        // 「时间」组的「播放与选区」面板（07i-timeside.js）
   if (typeof rdView === "function") {                               // 换帧后「主体重绘范围」改的片段换了（单独设置的 / 跟随的）：面板和图层列表重画
     const k = selected().map((o) => (rdView(o) || {}).id || "").join();
     if (k !== S.rdKey) { S.rdKey = k; renderLayers(); }

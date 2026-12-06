@@ -11,7 +11,7 @@ function pcSig() {                                      // 影响画面的一切
   const fr = S.d.frame || { x: 0, y: 0, w: S.d.w, h: S.d.h };
   return JSON.stringify([
     S.pid, S.d.current, rev(), S.pw, S.bgVisible, S.tint, S.zones, S.zoneMode, S.zoneFocus ?? null, S.growLine || false,
-    [fr.x, fr.y, fr.w, fr.h, fr.crop ? [fr.crop.t, fr.crop.b] : 0], S.d.vseg || 0, S.d.bg_clips || 0,
+    [fr.x, fr.y, fr.w, fr.h, fr.crop ? [fr.crop.t, fr.crop.b] : 0], S.d.bg_clips || 0,
     objs().map((o) => [o.id, o.version, o.visible, o.opacity ?? 1, o.grow ?? 0, o.alpha || "", o.edge || "",
       o.start, o.end, o.z ?? 0, o.mask, [o.tf.x, o.tf.y, o.tf.sx, o.tf.sy, o.tf.rot],
       o.medits || 0, o.ext_masks || o.box_ext || 0, o.hole_rect || 0, o.box_redraw || 0, o.edge_fill || 0, o.off || 0, cleanKey(o), o.hole_dilate || 0, o.hole_t || 0, o.protect || 0, o.ring_redraw || 0, o.keep_masks || 0, o.clips || 0, o.clip_pad || 0, o.dup || 0]),

@@ -237,9 +237,9 @@ function bgMap() {                                                    // 每帧�
   }
   return bgMapVal;
 }
-function bgFrame(i) {                                                 // 第 i 帧的背景取原视频第几帧（-1 = 没有背景）；视频分段「不编辑」的帧 = 原片第 i 帧
+function bgFrame(i) {                                                 // 第 i 帧的背景取原视频第几帧（-1 = 没有背景）
   const m = bgMap();
-  return !m || vsegKept(i) ? i : m[i];
+  return !m ? i : m[i];
 }
 const plateLayer = (o) => !!o && !o.shape && !o.motion && !o.prefill && !o.protect && !o.bgswap && !layerSrc(o) && !isDup(o);   // 原视频里有它（洞跟着背景走）
 function bgOwner() {                                                  // 背景轨道当成一个「图层」交给片段编辑：整段原视频都能用

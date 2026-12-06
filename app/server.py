@@ -226,7 +226,7 @@ def start_job(fn, name=None, pid=None):
 
 # ---------- 项目 ----------
 
-API_VERSION = 276       # 前端会检查：服务端比页面旧时提示重启
+API_VERSION = 277       # 前端会检查：服务端比页面旧时提示重启
 
 
 @app.get("/api/info")
@@ -901,7 +901,7 @@ def zone_map(pid: str, i: int, g: str = "", mode: str = "pixels"):
     p = proj(pid)
     if not 0 <= i < p.data["n"]:
         raise HTTPException(404, "没有这一帧")
-    sig = IM.edit_sig(p) + str(p.data.get("trans")) + str(p.data.get("vseg")) + str(p.data.get("bg_clips"))   # 过渡宽度只影响视频分区，不进 edit_sig（不让参考图过期）
+    sig = IM.edit_sig(p) + str(p.data.get("trans")) + str(p.data.get("bg_clips"))   # 过渡宽度只影响视频分区，不进 edit_sig（不让参考图过期）
     with _zone_lock:
         z = cell_overlay_map(p, i, sig, _zone_lock) if mode == "cells" else zone_overlay_map(p, i, sig, _zone_lock)
     if z is None:
@@ -1359,7 +1359,7 @@ def image_sig(pid: str):
     以及合成会不会用上首帧 / 尾帧（anchors）。"""
     p = proj(pid)
     sig = IM.layer_sig(p)
-    ss = {it["id"]: IM.still_sig(p, it) for it in IM.items(p)}   # 每张图按它自己那一帧（视频分段里保持原视频的帧只看画框）
+    ss = {it["id"]: IM.still_sig(p, it) for it in IM.items(p)}
     return {"sig": sig, "fresh": {it["id"]: IM.sig_close(IM.pick_sig(it), ss[it["id"]]) for it in IM.items(p) if it.get("sig")},
             "stale_cands": {it["id"]: [c for c in it.get("cands", []) if c in (it.get("cand_sig") or {})
                                        and not IM.sig_close(it["cand_sig"][c], ss[it["id"]])] for it in IM.items(p)},
@@ -2690,26 +2690,6 @@ def set_trans(pid: str, body: dict = Body(...)):
             p.data["trans"][k] = min(128, max(1, int(body[k] if k in body else old[k])))
     p.save()
     return p.data["trans"]
-
-
-@app.post("/api/p/{pid}/vseg")
-def set_vseg(pid: str, body: dict = Body(...)):
-    """视频分段：{cuts: [帧号...], keep: [保持原视频的段的第一帧...]}（retime.vseg_clean 规整）。返回规整后的值（没有分段 = null）。"""
-    import retime as RT
-    p = proj(pid)
-    try:
-        v = RT.vseg_clean(body, int(p.data["n"]))
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    before = p.data.get("vseg")
-    if v is None:
-        p.data.pop("vseg", None)
-    else:
-        p.data["vseg"] = v
-    p.save()
-    if before != v:
-        p.log_action("vseg", before=before, after=v)
-    return {"vseg": v}
 
 
 @app.post("/api/p/{pid}/bg_clips")

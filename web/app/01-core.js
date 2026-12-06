@@ -299,7 +299,7 @@ function ghostFrames(o, orig = false) {
   const split = JSON.stringify((o.parts || []).map(p=>[p.id,p.edits,p.medits,p.grow]));
   const cl = cleanKey(o);                                            // 蒙版清理（填充孔洞 / 去除杂点 / 帧间平滑）
   const bm = orig && plateLayer(o) ? bgMap() : null;                // 背景片段：原视频里的图层，洞按背景那一帧
-  const tm = orig ? null : timeMap(o), rk = orig ? (bm ? "bg" + bgMapKey + JSON.stringify(S.d.vseg || 0) : "") : tm ? retimeKey(o) : "";
+  const tm = orig ? null : timeMap(o), rk = orig ? (bm ? "bg" + bgMapKey : "") : tm ? retimeKey(o) : "";
   const at = bm ? bgFrame : tm ? (i) => tm[i] : (i) => i;
   // 图层 id 必须打头：修抠图存盘后（07-refine.js saveRefine）按「id:」前缀清掉这个图层的帧缓存。
   // 曾经把拆分信息放在最前面，前缀永远对不上，修完抠图画面不变（要刷新页面才看到），2026-11-15 修
@@ -441,7 +441,7 @@ function pruneExt() {                                             // 空的、�
 // 原位置要挖洞的图层：隐藏或动过。停用的固定蒙版（shape + off）当它不存在
 function isHole(o, i = S.fi ?? S.i) {                                // i：背景分了片段时，没动过的图层在本体和背景不是原视频同一帧的帧也挖洞
   return ((!layerVisible(o) || !layerIdentity(o) || !!timeMap(o)) && !(o.shape && o.off) && !o.prefill && !o.protect && !layerSrc(o) && !isDup(o))
-    || (!!bgMap() && plateLayer(o) && !vsegKept(i) && bodyFrame(o, i) !== bgFrame(i));
+    || (!!bgMap() && plateLayer(o) && bodyFrame(o, i) !== bgFrame(i));
 }   // 导入素材 / 复制的图层：原视频里没有它，不挖洞；调速过的照原时间挖洞
 function layerSrc(o) { return o.src || (o.parent_id && (S.d?.objects || []).find((p) => p.id === o.parent_id)?.src) || null; }   // 背景预填 / 保护蒙版图层不挖洞
 // 眼睛 / H：普通图层 = 显示 / 隐藏；固定蒙版（本来就隐藏 = 空区）= 启用 / 停用，不会变成显示原视频像素

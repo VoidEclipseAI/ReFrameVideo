@@ -459,7 +459,7 @@ class Project:
         """老项目补上图层属性和逐帧外框；修正早期版本的帧数错误；文件夹结构迁到最新的。"""
         self._migrate_layout()
         self._fix_frame_count()
-        changed = False
+        changed = self.data.pop("vseg", None) is not None   # 视频分段（整段分段）2026-12-06 用户定删掉：旧项目里的分段去掉，那几帧照常编辑
         for k, o in enumerate(self.data["objects"]):
             for key, val in LAYER_DEFAULTS.items():
                 if key not in o:
@@ -715,13 +715,6 @@ class Project:
         for key in ("frame", "trans", "parts_pixels"):
             if key in self.data:
                 q.data[key] = copy.deepcopy(self.data[key])
-        if self.data.get("vseg"):                         # 视频分段：切点按新帧号平移，保持原视频的段照旧
-            import retime as RT
-            kept = RT.vseg_kept(self.data["vseg"], int(self.data["n"]))
-            cuts = [f - a for f in self.data["vseg"]["cuts"] if a < f <= b]
-            q.data["vseg"] = RT.vseg_clean({"cuts": cuts, "keep": [s for s in [0] + cuts if s + a in kept]}, k)
-            if q.data["vseg"] is None:
-                q.data.pop("vseg")
         if self.data.get("bg_clips") is not None:          # 背景片段同图层片段：按整段帧号算的，不带过去
             log("背景分成了片段：切出来以后对不上，新项目里背景照原时间")
         log(f"带过来 {len(objs)} 个图层和画幅（第 {a}–{b} 帧 → 新项目第 0–{k - 1} 帧）")
@@ -1011,7 +1004,7 @@ class Project:
                 return json.dumps(v[:2] + sorted(v[2:], key=lambda x: x[0]), sort_keys=True)
             except (ValueError, TypeError, IndexError, KeyError):
                 return s
-        bkey = lambda v, it: json.dumps([IM.edit_sig(self, v, IM.still_index(self, it) if it["kind"] in IM.STILLS else None), it.get("layer_opts") or {}], sort_keys=True)   # = refedit.base_key
+        bkey = lambda v, it: json.dumps([IM.edit_sig(self, v), it.get("layer_opts") or {}], sort_keys=True)   # = refedit.base_key
         for it in [it for it in self.data.get("images", []) if it.get("version") == src and it["kind"] in ("first", "last", "key", "card")]:
             c = json.loads(json.dumps(it))
             c["id"], c["version"] = uuid.uuid4().hex[:8], vid

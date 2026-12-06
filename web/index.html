@@ -175,7 +175,6 @@
               <div id="playhead"></div>
             </div>
           </div>
-          <div class="trow trow-vseg"><div class="thead"><span class="tnm">整段分段</span></div><div id="vsegTrack" hidden></div></div>
           <div id="objBars"></div>
         </div>
       </div>
@@ -190,7 +189,7 @@
     <button data-group="gen" data-icon="sparkles" title="生成：视频编辑时是视频生成，图片编辑时是图片生成"><span class="pr-lbl" id="genRailLbl">生成</span></button>
     <button data-group="mask" data-icon="mask" title="蒙版（P）"><span class="pr-lbl">蒙版</span></button>
     <button data-group="transform" data-icon="move" title="变换：位置 / 大小 / 旋转 / 不透明度"><span class="pr-lbl">变换</span></button>
-    <button data-group="time" data-icon="clock" title="时间：片段 / 整段分段 / 蒙版帧范围"><span class="pr-lbl">时间</span></button>
+    <button data-group="time" data-icon="clock" title="时间：片段 / 蒙版帧范围"><span class="pr-lbl">时间</span></button>
     <button data-group="frame" data-icon="crop" title="输出画幅：比例 / 扩图 / 裁切黑边 / 导出"><span class="pr-lbl">画幅</span></button>
     <button data-group="versions" data-icon="bookmark" title="历史版本"><span class="pr-lbl">版本</span></button>
     <button data-group="export" data-icon="download" title="导出：打包交给模型的素材、提示词和工作流"><span class="pr-lbl">导出</span></button>
@@ -505,12 +504,6 @@
           <div class="row tf-acts"><button type="button" class="ghostbtn" id="rtReset" data-icon="rotate-ccw" title="去掉所有片段，回到照原时间（画面上选中的片段的位置 / 重绘设置写回图层）">还原整个图层（照原时间）</button></div>
         </details>
         <div class="mask-stats sub" id="rtNote"></div>
-      </div>
-      <div class="panel" id="vsegPanel">
-        <h3 class="ph-row">整段分段</h3>
-        <div class="vseg-list" id="vsegList"></div>
-        <div class="row tf-acts"><button type="button" class="ghostbtn" id="vsegCut" data-icon="scissors" title="在播放头这一帧把整段视频切开。每段可以设成「编辑」（编辑照常）或「不编辑」（这段显示原片、不重绘，编辑都不生效）。时间轴「整段分段」那一行的竖线 = 切点：拖动改位置，双击删除">在播放头切开</button></div>
-        <div class="mask-stats sub" id="vsegNote"></div>
       </div>
       <div class="panel" id="mrPanel">
         <h3 class="ph-row">蒙版帧范围</h3>
@@ -1098,7 +1091,7 @@
 <script src="app/07f-import.js"></script>
 <script src="app/07g-motion.js"></script>
 <script src="app/07h-retime.js"></script>
-<script src="app/07i-vseg.js"></script>
+<script src="app/07i-timeside.js"></script>
 <script src="app/07j-cliptrack.js"></script>
 <script src="app/08-imagetabs.js"></script>
 <script src="app/09-generate.js"></script>

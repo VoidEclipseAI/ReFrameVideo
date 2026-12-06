@@ -14,7 +14,6 @@ import numpy as np
 
 from engine import h3_canvas, h3_frames, h3_latent_groups, h3_latent_mask
 import clips as CL
-import retime as RT
 from clips import RUNOUT_SUFFIX as RUNOUT_KEY
 
 KEEP, REDRAW, EMPTY, BODY, TRANS = 0, 1, 2, 3, 4
@@ -311,10 +310,6 @@ class _Layout:
         added = any(o["id"] in self.src or o["id"] in self.dup for o in self.shown)   # 加进来的素材 / 复制的图层本身就是改动（没挪也能生成）
         if not self.lifted and not framed and not self.trim and not added and not self.bg_moved and not allow_unchanged:
             raise ValueError("图层都没动过：先在画面上移动 / 缩放 / 旋转，或隐藏物体，或改画框")
-        # 视频分段（retime.vseg_*）：保持原视频的帧编辑都不生效、不重绘（画框外照样补画）
-        self.kept = RT.vseg_kept(project.data.get("vseg"), self.n)
-        if len(self.kept) >= self.n and not framed and not allow_unchanged:
-            raise ValueError("整段分段都设成了「不编辑」：没有要生成的帧")
         self.moved = [o for o in self.shown if moved(o)]
         self.full = {o["id"]: project.masks(o["id"]) for o in objs}
         self.full.update({o["id"]: project.masks(o["id"]) for o in self.protect})   # 保护蒙版（不在 objs 里）也要能按帧取
@@ -354,8 +349,8 @@ class _Layout:
         return self._one[i]
 
     def hj(self, i):
-        """第 i 帧的背景取原视频第几帧（背景片段，clips.bg_map；负数 = 这一帧没有背景）。视频分段「不编辑」的帧 = 原片第 i 帧。"""
-        return i if self.bm is None or i in self.kept else self.bm[i]
+        """第 i 帧的背景取原视频第几帧（背景片段，clips.bg_map；负数 = 这一帧没有背景）。"""
+        return i if self.bm is None else self.bm[i]
 
     def base_frame(self, i):
         """第 i 帧粗剪的底（全分辨率）：背景那一帧原片；没有背景的帧 = 灰 128（整幅空区）。"""
@@ -375,7 +370,7 @@ class _Layout:
 
     def lifted_i(self, i):
         """第 i 帧要留原位置空洞的图层：lifted + 背景调过速时本体这一帧和背景不是原视频同一帧的没动过的图层。"""
-        if not self.bgholes or i in self.kept:
+        if not self.bgholes:
             return self.lifted
         j = self.hj(i)
         return self.lifted + [o for o in self.bgholes if self.bi(o["id"], i) != j]
@@ -484,13 +479,11 @@ class _Layout:
         """第 i 帧的区号图（KEEP / EMPTY / BODY / TRANS），以及粗剪里涂灰 128 的地方（= 空区里不是本体的部分）。"""
         h, w = self.h, self.w
         full, body = np.zeros((h, w), bool), np.zeros((h, w), bool)
-        src, bands, own = {}, {}, {}
-        if i not in self.kept:                           # 保持原视频的帧：没有空区、没有本体，全是保留区
-            pl, covered, own = self._place(i)
-            src, bands = self._sources(i, pl, covered, own)
+        pl, covered, own = self._place(i)
+        src, bands = self._sources(i, pl, covered, own)
         for m in src.values():
             full |= m
-        for o in self.shown if own else ():              # 本体 = 看得见的图层自己的像素（移动过的扣掉边缘外扩那一圈）
+        for o in self.shown:                             # 本体 = 看得见的图层自己的像素（移动过的扣掉边缘外扩那一圈）
             body |= own[o["id"]] & ~bands[o["id"]] if o["id"] in bands else own[o["id"]]
         if self.hj(i) < 0:                               # 这一帧没有背景（背景片段之间的空档）：本体以外整幅都是空区
             full |= ~body
@@ -523,7 +516,7 @@ class _Layout:
 
     def blue_box(self, i):
         box = np.zeros((self.h, self.w), np.uint8)
-        for o in self.lifted_i(i) if i not in self.kept else ():
+        for o in self.lifted_i(i):
             ys, xs = np.nonzero(self.hole(o["id"], i))
             if not len(xs):
                 continue
@@ -540,8 +533,6 @@ class _Layout:
     def holes_by_layer(self, i):
         """第 i 帧每个图层造成的空区 {图层 id: 遮罩}（这个布局的分辨率、原片坐标），和 zones_i 同一套规则：
         原位置的洞（+ 方块）、移动后边缘外扩那一圈、扩大重绘范围的带。补瑕疵提示词按图层分块描述用。"""
-        if i in self.kept:
-            return {}
         pl, covered, own = self._place(i)
         return self._sources(i, pl, covered, own)[0]
 
@@ -698,7 +689,7 @@ class _Layout:
         """就地（全分辨率）：空区涂灰 128（空就是空），再把图层从后往前贴回（移动过的按变换贴到新位置）。"""
         comp_i[empty] = 128
         h, w = self.h, self.w
-        for o in self.shown if i not in self.kept else ():   # 保持原视频的帧：不贴图层
+        for o in self.shown:
             src = self.core_i(o["id"], i)
             if not src.any():
                 continue
@@ -719,7 +710,7 @@ class _Layout:
         Tm = np.array([[1, 0, -x], [0, 1, -y], [0, 0, 1]], np.float64)
         cov = np.zeros((fh, fw), bool)
         cov_moved = np.zeros((fh, fw), bool)
-        for o in self.shown if i not in self.kept else ():
+        for o in self.shown:
             src = self.core_i(o["id"], i)
             if not src.any():
                 continue
@@ -869,7 +860,7 @@ def zone_overlay_map(project, i, sig, lock=None):
             if cr:                                       # 裁切黑边：黑边那几行也算原片外（和 frame_one 一样）
                 outside[:max(0, round(cr[0] * L.s) - y)] = True
                 outside[max(0, round(cr[1] * L.s) - y):] = True
-            for o in L.moved if k not in L.kept else ():   # 移到原片外的人 = 本体（不是空区）
+            for o in L.moved:                            # 移到原片外的人 = 本体（不是空区）
                 m = L.cmask(o["id"], k)
                 if m.any():
                     A = (np.array([[1, 0, -x], [0, 1, -y], [0, 0, 1]], np.float64)

@@ -147,7 +147,7 @@ body[data-tab="still"] :is(#maskPanel, #mattePanel) .mctl.ovr { box-shadow: inse
 #loading { color: var(--cv-yellow); font-size: var(--fs-body); }
 .hint, .sub { color: var(--sub); font-size: var(--fs-body); font-weight: normal; }
 
-#timeline { background: var(--panel); border-radius: var(--radius); padding: 8px; --tlhead: 112px; --tltop: 50px; }   /* --tltop = 时间尺 26 + 原视频行 6+12 + 6 */
+#timeline { background: var(--panel); border-radius: var(--radius); padding: 8px; --tlhead: 112px; --tltop: 32px; }   /* --tltop = 时间尺 26 + 6 */
 /* 时间轴（2026-12-05 像剪映）：一个滚动区，左边一列轨道头（横向滚动时不动），右边的轨道按 --tlz 放宽（缩放）；
    上面两行（时间尺、原视频）竖向滚动时不动。轨道里的位置都是百分比，所以缩放不用改它们。 */
 #tlScroll { position: relative; overflow: auto; height: calc(var(--bars-h, 150px) + var(--tltop)); scrollbar-width: thin; }
@@ -156,7 +156,7 @@ body[data-tab="still"] :is(#maskPanel, #mattePanel) .mctl.ovr { box-shadow: inse
 .trow-ruler { align-items: center; }
 .trow > .thead { align-self: stretch; position: sticky; left: 0; z-index: 6; flex: none; width: var(--tlhead); box-sizing: border-box; padding: 0 6px 0 0;
   display: flex; align-items: flex-start; gap: 1px; background: inherit; font-size: var(--fs-caption); line-height: 20px; color: var(--text); overflow: hidden; cursor: pointer; }
-.trow-ruler > .thead, .trow-vseg > .thead { align-items: center; line-height: 1; }
+.trow-ruler > .thead { align-items: center; line-height: 1; }
 .trow > .thead .tnm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trow > .thead.sel .tnm { font-weight: 600; }
 .trow > .thead.sub .tnm { padding-left: 14px; color: var(--sub); }
@@ -165,11 +165,9 @@ body[data-tab="still"] :is(#maskPanel, #mattePanel) .mctl.ovr { box-shadow: inse
 .trow > .thead .ic.off { opacity: .45; }
 .trow > .thead .ic:hover { color: var(--text); }
 .trow > .thead .tthumb { flex: 1; min-width: 0; height: 30px; margin: 2px 0; object-fit: contain; object-position: left center; }   /* 点名字换成去底缩略图（03-layers.js tlHead） */
-.trow > .bar, .trow > #track, .trow > #vsegTrack { flex: 1 1 0; min-width: 0; }
-.trow-ruler, .trow-vseg { position: sticky; z-index: 7; background: var(--panel); }
+.trow > .bar, .trow > #track { flex: 1 1 0; min-width: 0; }
+.trow-ruler { position: sticky; z-index: 7; background: var(--panel); }
 .trow-ruler { top: 0; }
-.trow-vseg { top: 26px; padding-top: 6px; }
-.trow-vseg > .thead { margin-top: -6px; padding-top: 6px; }
 #tlZoom { width: 100%; margin: 0; }
 #tlTicks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 #tlTicks i { position: absolute; bottom: 0; height: 7px; border-left: 1px solid var(--sub); opacity: .6; }
@@ -183,7 +181,7 @@ body[data-tab="still"] :is(#maskPanel, #mattePanel) .mctl.ovr { box-shadow: inse
 /* 播放头：加粗的竖线（浅色主题黑、深色主题白），时间尺上带三角头 */
 #playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; z-index: 3; }
 #playhead::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 8px solid var(--text); border-bottom: 0; }
-#playLine, #vsegTrack .vseg-ph { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; z-index: 5; }   /* 播放头竖线贯穿图层轨道（07j-cliptrack.js 摆位置；在轨道头下面滑过） */
+#playLine { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; z-index: 5; }   /* 播放头竖线贯穿图层轨道（07j-cliptrack.js 摆位置；在轨道头下面滑过） */
 /* 图层条：一行一个图层（点一下选中），区域高度可以拖 #barsGrip 调，放不下就滚动 */
 #objBars { position: relative; margin-top: 6px; display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); }
 /* 每条轨道一行：上下留 4px、底下一条分隔线，隔行底色交替（轨道头跟着行的底色） */
@@ -382,4 +380,3 @@ body.img-cmp #imgBox { cursor: col-resize; }
 #objBars .cbar .ch[data-e="start"] { left: 0; border-radius: var(--radius-xs) 0 0 var(--radius-xs); }
 #objBars .cbar .ch[data-e="end"] { right: 0; border-radius: 0 var(--radius-xs) var(--radius-xs) 0; }
 #objBars .cbar .clip:hover .ch, #objBars .cbar .clip.csel .ch { opacity: 1; }
-#vsegTrack .vseg-seg.vsel { opacity: 1; outline: 2px solid var(--text); outline-offset: 0; }

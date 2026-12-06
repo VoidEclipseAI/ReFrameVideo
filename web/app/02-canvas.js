@@ -15,7 +15,7 @@ function frameReady(vid, i) {
   let complete = ready(baseImg(vid, i));
   if (S.compare) return complete;
   // Do not short-circuit: request every resource for this frame together.
-  for (const o0 of vsegKept(i) ? [] : objs().flatMap((x) => [x, ...(clipViews(x) || [])])) {   // 视频分段「保持原视频」的帧：只显示原视频，不等图层；片段分身也要等
+  for (const o0 of objs().flatMap((x) => [x, ...(clipViews(x) || [])])) {   // 片段分身也要等
     const o = o0._clip ? o0 : effObj(o0);                          // 首帧 / 尾帧：蒙版字段用这张图的单图覆盖值
     if (!(o.visible || S.bgVisible)) continue;
     if (!ready(ghostFrames(o)[i])) complete = false;
@@ -50,8 +50,7 @@ function draw() {
     if (cvb.width !== im.naturalWidth || cvb.height !== im.naturalHeight) { cvb.width = im.naturalWidth; cvb.height = im.naturalHeight; }
     if (cvb._image !== im) { cvb.getContext("2d").drawImage(im, 0, 0); cvb._image = im; }
   }
-  const kept = vsegKept(S.fi);                                     // 视频分段「保持原视频」的帧：只显示原视频（编辑都不生效）
-  cvb.style.visibility = ((bg && !gap) || pcv || kept) ? "visible" : "hidden";     // 隐藏背景：只剩抠出来的主体，底下是透明棋盘格（缓存帧本身就是整帧，照样要显示）
+  cvb.style.visibility = ((bg && !gap) || pcv) ? "visible" : "hidden";     // 隐藏背景：只剩抠出来的主体，底下是透明棋盘格（缓存帧本身就是整帧，照样要显示）
   const r = stageRect();
   const box = { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" };
   const crop = getFrame().crop, ck = r.h / S.d.h;                 // 裁切黑边：黑边那几行整个不显示（原画面、图层、叠加层、修图都看不到）
@@ -68,7 +67,7 @@ function draw() {
   fc.hidden = S.compare;
   Object.assign(fc.style, { left: vv.x + fr.x * vv.z + "px", top: vv.y + fr.y * vv.z + "px",
                             width: fr.w * vv.z + "px", height: fr.h * vv.z + "px" });
-  $("#bgChecker").hidden = ((bg && !gap) || pcv || kept);
+  $("#bgChecker").hidden = ((bg && !gap) || pcv);
   $("#ov").hidden = S.compare || !S.tint || !!S.refine || pcv;
   Object.assign($("#zoneCv").style, { left: vv.x + fr.x * vv.z + "px", top: vv.y + fr.y * vv.z + "px",   // 叠加层按画幅大小（扩图区也标）
                                        width: fr.w * vv.z + "px", height: fr.h * vv.z + "px" });
@@ -252,10 +251,9 @@ function drawLayers() {
   box.hidden = S.compare;
   const k = r.w / S.d.w;
   // 调整抠图时所有图层回到原位、不挖洞：只看这一帧原画面 + 正在改的抠图，清楚看到抠进了什么；保存 / 退出后恢复
-  const kept = vsegKept(S.fi);                                     // 视频分段「保持原视频」的帧：不画图层、不挖洞
-  const list = S.refine || kept ? [] : layersFrontToBack().slice().reverse().map(effObj).filter(o=>layerVisible(o))   // 从后往前画
+  const list = S.refine ? [] : layersFrontToBack().slice().reverse().map(effObj).filter(o=>layerVisible(o))   // 从后往前画
     .flatMap((o) => clipViews(o) || [o]);                          // 分了片段的图层：每个片段各画一份（自己的时间、自己的位置）
-  const holes = S.bgVisible && !S.refine && !kept ? objs().map(effObj).filter(isHole) : [];
+  const holes = S.bgVisible && !S.refine ? objs().map(effObj).filter(isHole) : [];
 
   const ids = new Set([...list.map((o) => o.id), "holes"]);
   [...box.children].forEach((el) => ids.has(el.dataset.id) || el.remove());
