@@ -680,6 +680,6 @@ window.UI_EN_MSGS = {
   "分了片段的图层、复制的图层不能合并（时间和原位置空区会对不上）": "Layers split into clips or duplicated layers can't be merged (timing and the original-position empty area would not match)",
   "「{0}」的片段没带过来（切出选区后帧号变了），新项目里是照原时间，需要的话重新切": "Clips of \"{0}\" were not carried over (frame numbers change after trimming); the new project uses the original timing, split again if needed",
   "  图层「{0}」第 {1} 帧起放完了：接着画同一个 {2}（{3}）": "  Layer \"{0}\" runs out at frame {1}: keep drawing the same {2} ({3})",
-  "视频分段都设成了「保持原视频」：没有要生成的帧": "Every video segment is set to \"Keep original\": there are no frames to generate",
-  "  视频分段：第 {0} 帧保持原视频（不重绘）": "  Video segments: frames {0} kept original (not redrawn)",
+  "整段分段都设成了「不编辑」：没有要生成的帧": "Every segment is set to \"Not edited\": there are no frames to generate",
+  "  整段分段：第 {0} 帧不编辑（显示原片、不重绘）": "  Segments: frames {0} not edited (original shown, not redrawn)",
 };

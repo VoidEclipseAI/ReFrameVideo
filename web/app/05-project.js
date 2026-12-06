@@ -370,7 +370,7 @@ $("#projectSel").onchange = async (e) => {                         // 选了项�
 
 // ---------- 历史：项目的操作记录（操作记录log.jsonl），改图层 / 改画框可以恢复到那一步之前 ----------
 let histItems = [], histPid = null;
-const HIST_ACT = { layers: "改图层", frame: "改画框", merge: "合并", delete_layer: "删除图层", segment: "识别", generate_video: "生成视频", vseg: "视频分段" };
+const HIST_ACT = { layers: "改图层", frame: "改画框", merge: "合并", delete_layer: "删除图层", segment: "识别", generate_video: "生成视频", vseg: "整段分段" };
 function histText(e) {
   const names = (e.changes || []).map((c) => c.name).filter(Boolean);
   if (e.act === "layers") return (e.label || T("改图层")) + (names.length ? " · " + names.join("、") : "");
@@ -408,7 +408,7 @@ $("#histList").addEventListener("click", (ev) => {
     const f = e.before || { x: 0, y: 0, w: S.d.w, h: S.d.h, ratio: "free" };
     commitFrame({ ...f, crop: f.crop || null }, T("恢复画框"));
   } else if (e.act === "vseg") {
-    vsegSet(e.before || null, T("恢复视频分段"));
+    vsegSet(e.before || null, T("恢复整段分段"));
   } else {
     const before = Object.fromEntries(e.changes.map((c) => [c.id, c.before]));
     const os = e.changes.map((c) => obj(c.id)).filter(Boolean);

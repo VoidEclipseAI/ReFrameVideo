@@ -1149,6 +1149,14 @@ body #sidebar #layerList input.fr { min-height: 0; height: 20px; padding: 0 2px;
 #vsegTrack .vseg-seg.on { opacity: 1; outline: 1px solid var(--c-white); outline-offset: 1px; }
 #vsegTrack .vseg-cut { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -2px; background: var(--c-white); border: 1px solid var(--cv-gray-dark); cursor: ew-resize; z-index: 3; }
 .vseg-row input { width: 56px; }
+/* 片段面板：跟随图层 / 单独设置（同生成面板的 .seg 二选一）；两行区间「成片里 / 用原视频」 */
+#clipProps .cl-own { margin: 2px 0 4px; }
+#clipProps .cl-own button.on { background: var(--accent); color: var(--c-white); }
+#clipProps .cl-own-note { font-size: var(--fs-caption); margin-bottom: 8px; }
+#clipProps .cl-range { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+#clipProps .cl-range .cl-k { width: 56px; color: var(--sub); }
+#clipProps .cl-range input[type=number] { width: 56px; }
+#clipProps .cl-range label { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
 /* 「时间」组（2026-12-06 第三期）：片段面板里折叠的「这个图层」；最下面「播放与选区」收成一行 */
 #rtLayer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 #rtLayer summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: var(--fs-body); font-weight: 600; color: var(--text); }

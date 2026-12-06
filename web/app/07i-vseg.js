@@ -50,7 +50,7 @@ function vsegSet(v, label) {                                         // 改分�
 }
 function vsegDelCut(j) {                                             // 删第 j 个切点：后一段并进前一段（用前一段的设置）
   const v = S.d.vseg || { cuts: [], keep: [] };
-  vsegSet({ cuts: v.cuts.filter((_, x) => x !== j), keep: v.keep }, T("视频分段：删除切点"));
+  vsegSet({ cuts: v.cuts.filter((_, x) => x !== j), keep: v.keep }, T("整段分段：删除切点"));
 }
 
 function renderVseg() {
@@ -62,17 +62,17 @@ function renderVseg() {
   const segs = vsegSegs(), cur = vsegAt(S.fi ?? S.i), en = uiLanguage === "en";
   $("#vsegList").innerHTML = S.d.vseg ? segs.map(([a, b, keep], k) =>
     `<div class="vseg-row ${k === cur ? "on" : ""}" data-k="${k}"><span>${k ? (en ? "Frames " : "第 ") + `<input type="number" class="vseg-at" data-k="${k}" min="1" max="${S.d.n - 1}" step="1" value="${a}" title="${T("这个切点在第几帧（和拖时间轴「分段」一行的竖线一样）")}">` : (en ? "Frames " : "第 ") + a}–${b}${en ? "" : " 帧"}</span>` +
-    `<select class="vseg-mode" data-k="${k}" title="${T("生效：这段编辑照常；保持原视频：这段不重绘，编辑都不生效")}">` +
-    `<option value="on"${keep ? "" : " selected"}>${T("生效")}</option><option value="keep"${keep ? " selected" : ""}>${T("保持原视频")}</option></select>` +
+    `<select class="vseg-mode" data-k="${k}" title="${T("编辑：这段编辑照常；不编辑：这段显示原片、不重绘，编辑都不生效")}">` +
+    `<option value="on"${keep ? "" : " selected"}>${T("编辑")}</option><option value="keep"${keep ? " selected" : ""}>${T("不编辑（显示原片）")}</option></select>` +
     (k ? `<button type="button" class="ghostbtn vseg-del" data-k="${k}" title="${T("删掉这个切点（和前一段合并）")}">✕</button>` : "<span></span>") + `</div>`).join("") : "";
   const kept = segs.filter((s) => s[2]);
-  $("#vsegNote").textContent = !S.d.vseg ? T("整段视频是一段。在播放头切开后，每段可以单独设成「保持原视频」")
-    : kept.length ? (en ? "Kept segments are not redrawn; segment edges blend over about ±2 frames" : "保持原视频的段不重绘；分段交界处前后约 2 帧会过渡")
+  $("#vsegNote").textContent = !S.d.vseg ? T("整段视频是一段。在播放头切开后，每段可以单独设成「不编辑」（显示原片）")
+    : kept.length ? (en ? "Unedited segments show the original and are not redrawn; segment edges blend over about ±2 frames" : "不编辑的段显示原片、不重绘；分段交界处前后约 2 帧会过渡")
     : "";
   const tr = $("#vsegTrack");                                        // 「原视频」轨（2026-12-05）：一直显示；点一段 = 选中（Ctrl+B 切原视频，07j-cliptrack.js）
   tr.hidden = false;
   tr.innerHTML = `<i class="vseg-ph"></i>` + segs.map(([a, b, keep], k) =>
-    `<div class="vseg-seg ${keep ? "kept" : ""} ${k === cur ? "on" : ""} ${S.clipFocus === "vseg" && S.vsegSel === k ? "vsel" : ""}" data-k="${k}" style="left:${fx(a)}%;width:${Math.max(fx(b) - fx(a), 0.5)}%" title="${en ? `Original video, frames ${a}–${b}: ${keep ? "keep original" : "edits apply"}. Click to select, Ctrl+B cuts at the playhead` : `原视频第 ${a}–${b} 帧：${keep ? "保持原视频" : "生效"}。点一下选中，Ctrl+B 在播放头切开`}"></div>`).join("") +
+    `<div class="vseg-seg ${keep ? "kept" : ""} ${k === cur ? "on" : ""} ${S.clipFocus === "vseg" && S.vsegSel === k ? "vsel" : ""}" data-k="${k}" style="left:${fx(a)}%;width:${Math.max(fx(b) - fx(a), 0.5)}%" title="${en ? `Frames ${a}–${b}: ${keep ? "not edited (original)" : "edited"}. Click to select, Ctrl+B cuts at the playhead` : `第 ${a}–${b} 帧：${keep ? "不编辑（显示原片）" : "编辑"}。点一下选中，Ctrl+B 在播放头切开`}"></div>`).join("") +
     (S.d.vseg ? S.d.vseg.cuts : []).map((f, j) => `<i class="vseg-cut" data-j="${j}" style="left:${fx(f)}%" title="${en ? `Cut at frame ${f}. Drag to move, double-click to delete` : `切点：第 ${f} 帧。拖动改位置，双击删除`}"></i>`).join("");
   if (typeof placePlayLine === "function") placePlayLine();        // 新画的竖线摆到播放头
 }
@@ -88,7 +88,7 @@ $("#vsegCut").onclick = () => {
   if (f <= 0) return setLog(T("第 0 帧不能切：换一帧再切"), true);
   if (v.cuts.includes(f)) return setLog(T("这里已经有切点了"), true);
   const keepPrev = vsegKept(f);                                      // 新的一段先沿用原来那段的设置
-  vsegSet({ cuts: [...v.cuts, f], keep: keepPrev ? [...v.keep, f] : v.keep }, T("视频分段：切开"));
+  vsegSet({ cuts: [...v.cuts, f], keep: keepPrev ? [...v.keep, f] : v.keep }, T("整段分段：切开"));
 };
 $("#vsegList").addEventListener("change", (e) => {
   const at = e.target.closest(".vseg-at");
@@ -97,7 +97,7 @@ $("#vsegList").addEventListener("change", (e) => {
   if (!sel || !S.d) return;
   const a = vsegSegs()[+sel.dataset.k][0], v = S.d.vseg || { cuts: [], keep: [] };
   const keep = sel.value === "keep" ? [...v.keep, a] : v.keep.filter((x) => x !== a);
-  vsegSet({ cuts: v.cuts, keep }, sel.value === "keep" ? T("视频分段：保持原视频") : T("视频分段：生效"));
+  vsegSet({ cuts: v.cuts, keep }, sel.value === "keep" ? T("整段分段：不编辑") : T("整段分段：编辑"));
 });
 $("#vsegList").addEventListener("click", (e) => {
   const del = e.target.closest(".vseg-del");
@@ -158,7 +158,7 @@ function vsegMoveCut(j, f) {
   const v = S.d.vseg, cuts = v.cuts, lo = (j ? cuts[j - 1] : 0) + 1, hi = (j + 1 < cuts.length ? cuts[j + 1] : S.d.n) - 1;
   f = Math.max(lo, Math.min(hi, Math.round(f)));
   if (!Number.isFinite(f) || f === cuts[j]) return renderVseg();
-  vsegSet({ cuts: cuts.map((x, k) => (k === j ? f : x)), keep: v.keep.map((x) => (x === cuts[j] ? f : x)) }, T("视频分段：移动切点"));
+  vsegSet({ cuts: cuts.map((x, k) => (k === j ? f : x)), keep: v.keep.map((x) => (x === cuts[j] ? f : x)) }, T("整段分段：移动切点"));
 }
 
 // ---------- 「蒙版帧范围」面板（2026-12-04 用户要「蒙版的帧范围也放进时间分区」）：所有蒙版的帧范围列在一起 ----------
@@ -170,15 +170,26 @@ function maskRangeItems() {
   for (const o of layersFrontToBack()) {
     if (o.shape) out.push({ o, name: o.name, s: o.start ?? 0, e: o.end ?? S.d.n - 1, off: !!o.off, motion: !!o.motion });
     if (o.shape) continue;
-    for (const m of extsOf(o)) out.push({ o, ext: m.id, sub: m.name || "", name: `${o.name} · ${m.name || ""}`, s: m.start ?? 0, e: m.end ?? S.d.n - 1, off: !!m.off });
-    for (const m of rdObj(o).keep_masks || []) out.push({ o, keep: m.id, sub: m.name || "", name: `${o.name} · ${m.name || ""}`, s: m.start ?? 0, e: m.end ?? S.d.n - 1, off: !!m.off });
+    // 图层自己的（没分片段 / 有跟随的片段时才用得上）+ 每个单独设置的片段自己的；不跟播放头变（2026-12-06 审查第 3 条）
+    if (!o.clips || o.clips.some((c) => !clipOwn(c))) {
+      for (const m of extList(o)) out.push({ o, ext: m.id, sub: m.name || "", name: `${o.name} · ${m.name || ""}`, s: m.start ?? 0, e: m.end ?? S.d.n - 1, off: !!m.off });
+      for (const m of o.keep_masks || []) out.push({ o, keep: m.id, sub: m.name || "", name: `${o.name} · ${m.name || ""}`, s: m.start ?? 0, e: m.end ?? S.d.n - 1, off: !!m.off });
+    }
+    (o.clips || []).forEach((c, k) => {
+      if (!clipOwn(c) || !c.m) return;
+      const cl = uiLanguage === "en" ? `clip ${k + 1}` : `片段 ${k + 1}`, last = c.at + c.len - 1;
+      for (const f of ["ext_masks", "keep_masks"]) for (const m of c.m[f] || []) {
+        out.push({ o, cid: c.id, field: f, [f === "ext_masks" ? "ext" : "keep"]: m.id, clip: cl, sub: m.name || "", name: `${o.name} · ${cl} · ${m.name || ""}`,
+          s: m.start == null ? c.at : c.at + m.start, e: m.end == null ? last : c.at + m.end, off: !!m.off });
+      }
+    });
   }
   return out;
 }
 function renderMaskRanges() {
   const items = maskRangeItems(), n = S.d ? S.d.n - 1 : 0;
   $("#mrList").innerHTML = items.map((x, k) =>
-    `<div class="mr-row ${x.off ? "off" : ""}" data-k="${k}"><span class="sw" style="background:${x.o.color}"></span><span class="mr-nm" title="${esc(x.name)}">${x.sub ? `<span>${esc(x.o.name)}</span> · <span>${esc(x.sub)}</span>` : esc(x.name)}</span>` +
+    `<div class="mr-row ${x.off ? "off" : ""}" data-k="${k}"><span class="sw" style="background:${x.o.color}"></span><span class="mr-nm" title="${esc(x.name)}">${x.sub ? `<span>${esc(x.o.name)}</span> · ${x.clip ? `<span>${esc(x.clip)}</span> · ` : ""}<span>${esc(x.sub)}</span>` : esc(x.name)}</span>` +
     (x.motion ? `<span class="sub" title="${T("运动蒙版的帧范围由关键帧决定：拖时间轴上的关键帧")}">${x.s}–${x.e}</span>`
       : `<span><input type="number" class="mr-fr" data-k="${k}" data-e="start" min="0" max="${n}" step="1" value="${x.s}" title="${T("起始帧")}">–<input type="number" class="mr-fr" data-k="${k}" data-e="end" min="0" max="${n}" step="1" value="${x.e}" title="${T("结束帧")}"></span>`) + `</div>`).join("");
   $("#mrNote").textContent = !S.d ? "" : items.length ? T("和拖时间轴上色条两端一样；停用的蒙版显示成灰色") : T("还没有蒙版：在「蒙版」组里画空区蒙版、背景预填、保护蒙版，或给主体加扩绘区 / 局部保留");
@@ -192,6 +203,20 @@ $("#mrList").addEventListener("change", (e) => {
   const v = (k) => Math.min(Math.max(Math.round(+row.querySelector(`.mr-fr[data-e="${k}"]`).value || 0), 0), S.d.n - 1);
   let s = v("start"), en = v("end");
   if (s > en) inp.dataset.e === "start" ? (en = s) : (s = en);
-  setMaskRange(x.o, { ext: x.ext, keep: x.keep }, s, en);
+  if (x.cid) {                                                       // 单独设置的片段自己的：写进片段的 m（按片段开头算）
+    const c = (x.o.clips || []).find((v) => v.id === x.cid);
+    if (!c) return renderMaskRanges();
+    return commit([x.o], (o) => { o.clips = o.clips.map((v) => v.id !== x.cid ? v : { ...v, m: { ...v.m,
+      [x.field]: (v.m[x.field] || []).map((m) => (m.id === (x.ext || x.keep) ? { ...m, start: s - v.at, end: en - v.at } : { ...m })) } }); },
+      x.ext ? T("主体扩绘区帧范围") : T("改主体局部保留帧范围"));
+  }
+  if (x.ext || x.keep) {                                            // 图层自己的：直接改图层（不管播放头上是哪个片段）
+    const f = x.ext ? "ext_masks" : "keep_masks";
+    return commit([x.o], (o) => {
+      o[f] = (f === "ext_masks" ? extList(o) : o[f] || []).map((m) => (m.id === (x.ext || x.keep) ? { ...m, start: s, end: en } : { ...m }));
+      if (f === "ext_masks") o.box_ext = null;
+    }, x.ext ? T("主体扩绘区帧范围") : T("改主体局部保留帧范围"));
+  }
+  setMaskRange(x.o, {}, s, en);
 });
 $("#mrList").addEventListener("keydown", (e) => { if (e.target.matches(".mr-fr")) { e.stopPropagation(); if (e.key === "Enter") e.target.blur(); } });

@@ -306,7 +306,7 @@ class _Layout:
         # 视频分段（retime.vseg_*）：保持原视频的帧编辑都不生效、不重绘（画框外照样补画）
         self.kept = RT.vseg_kept(project.data.get("vseg"), self.n)
         if len(self.kept) >= self.n and not framed and not allow_unchanged:
-            raise ValueError("视频分段都设成了「保持原视频」：没有要生成的帧")
+            raise ValueError("整段分段都设成了「不编辑」：没有要生成的帧")
         self.moved = [o for o in self.shown if moved(o)]
         self.full = {o["id"]: project.masks(o["id"]) for o in objs}
         self.full.update({o["id"]: project.masks(o["id"]) for o in self.protect})   # 保护蒙版（不在 objs 里）也要能按帧取

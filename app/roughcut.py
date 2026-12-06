@@ -103,7 +103,7 @@ def _build(project, op, log):
                    ("复制", [o for o in shown if o["id"] in L.dup and not o.get("parent_id") and not o.get("_inst_of")])) if v))
     if L.kept:
         segs = [f"{a}–{b}" for a, b, k in RT.vseg_segments(project.data.get("vseg"), n) if k]
-        log(f"  视频分段：第 {', '.join(segs)} 帧保持原视频（不重绘）")
+        log(f"  整段分段：第 {', '.join(segs)} 帧不编辑（显示原片、不重绘）")
     zones = np.zeros((n, h, w), np.uint8)                # 区号：KEEP / REDRAW / EMPTY / BODY / TRANS（regions.py）
     grey = np.zeros((n, h, w), bool)                     # 粗剪里涂灰 128 的地方
     def zi(i):

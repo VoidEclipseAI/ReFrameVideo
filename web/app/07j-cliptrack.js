@@ -405,13 +405,18 @@ function renderClipProps(o) {
   $("#timeName").innerHTML = `<span>${esc(o.name)}</span> · <span>${en ? `clip ${k + 1} / ${L.length}` : `片段 ${k + 1} / ${L.length}`}</span>`;   // 名字单独一段（图层名不翻译）
   const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
   set("#clAt", c.at); set("#clEnd", c.at + c.len - 1); set("#clSrc", c.src); set("#clRow", c.row + 1);
+  $("#clLen").textContent = en ? `(${c.len} frames)` : `（共 ${c.len} 帧）`;
+  $("#clSrcEnd").textContent = clipFrame(c, c.at + c.len - 1);          // 原视频终点：由长度和速度算出来（只读）
   $("#clSrc").min = o.start; $("#clSrc").max = o.end;
   const hold = c.speed === 0;
   $("#clSpeedRow").style.display = hold ? "none" : "";
   $("#clRevRow").style.display = hold ? "none" : "";
+  $("#clSrcTo").style.display = hold ? "none" : "";                   // 定格：只停在原视频一帧
   if (!hold) set("#clSpeed", c.speed);
   $("#clRev").checked = !!c.rev;
-  $("#clOwn").checked = clipOwn(c);
+  const own = clipOwn(c);
+  $$("#clOwnSw [data-own]").forEach((b) => { const on = (b.dataset.own === "1") === own; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+  $("#clOwnNote").textContent = own ? T("改位置、主体重绘范围只影响这一段") : T("改位置、主体重绘范围 = 改整个图层，跟随的片段一起变");
   const t = S.fi ?? S.i;
   $("#clSplit").disabled = !(t > c.at && t < c.at + c.len);
   $("#clFreeze").disabled = hold || !(t >= c.at && t < c.at + c.len);
@@ -433,7 +438,11 @@ $("#clSpeed").onchange = () => { const o = selected()[0]; clEditSel((c) => {
   const sp = Math.round(Math.min(4, Math.max(0.25, +$("#clSpeed").value || 1)) * 1000) / 1000;
   if (!c.speed || sp === c.speed) return null;
   return clFitLen(o, { ...c, speed: sp, ph: 0, len: Math.max(1, Math.round(c.len * c.speed / sp)) }); }, T("片段：速度")); };
-$("#clOwn").onchange = () => { const o = selected()[0], c = o && clSel(o); if (c) clSetOwn(o, c, $("#clOwn").checked); };
+$("#clOwnSw").addEventListener("click", (e) => {                     // 跟随图层 / 单独设置 ✥
+  const b = e.target.closest("[data-own]"), o = selected()[0], c = o && clSel(o);
+  if (!b || !c || (b.dataset.own === "1") === clipOwn(c)) return;
+  clSetOwn(o, c, b.dataset.own === "1");
+});
 $("#clRev").onchange = () => { const o = selected()[0]; clEditSel((c) => clFitLen(o, { ...c, rev: !c.rev, src: clLast(c), ph: 0 }), T("片段：倒放")); };
 $("#clRow").onchange = () => { const o = selected()[0]; clEditSel((c) => { const v = clNum("#clRow"); if (v === null) return null;
   const want = Math.max(0, Math.min(31, v - 1)); return { ...c, row: clFitRow(clList(o), c, want) }; }, T("片段：换行")); };

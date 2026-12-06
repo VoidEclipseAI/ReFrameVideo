@@ -162,7 +162,7 @@
       <span id="counter">0 / 0</span>
       <button id="firstFrameBtn" class="icon-btn" data-icon="skip-back" title="第一帧" aria-label="第一帧"></button>
       <button id="lastFrameBtn" class="icon-btn" data-icon="skip-forward" title="最后一帧" aria-label="最后一帧"></button>
-      <button id="splitBtn" class="icon-btn" data-icon="clip-split" title="分割（Ctrl+B）：在播放头把选中的片段切开；没选片段 = 选中图层在播放头上的那个片段；选中了「原视频」轨 = 切原视频" aria-label="分割"></button>
+      <button id="splitBtn" class="icon-btn" data-icon="clip-split" title="分割（Ctrl+B）：在播放头把选中的片段切开；没选片段 = 选中图层在播放头上的那个片段；选中了「整段分段」轨 = 切整段视频" aria-label="分割"></button>
       <button id="cacheBtn" class="icon-btn" data-icon="zap" title="缓存整段" aria-label="缓存整段"></button>
       <button id="trimBtn" class="icon-btn" data-icon="scissors" title="切出选区：时间轴蓝色选区以外的帧去掉，另存成新项目（原项目不动）" aria-label="切出选区"></button>
       <span id="loading"></span>
@@ -180,7 +180,7 @@
               <div id="playhead"></div>
             </div>
           </div>
-          <div class="trow trow-vseg"><div class="thead"><span class="tnm">原视频</span></div><div id="vsegTrack" hidden></div></div>
+          <div class="trow trow-vseg"><div class="thead"><span class="tnm">整段分段</span></div><div id="vsegTrack" hidden></div></div>
           <div id="objBars"></div>
         </div>
       </div>
@@ -195,7 +195,7 @@
     <button data-group="gen" data-icon="sparkles" title="生成：视频编辑时是视频生成，图片编辑时是图片生成"><span class="pr-lbl" id="genRailLbl">生成</span></button>
     <button data-group="mask" data-icon="brush" title="蒙版（P）"><span class="pr-lbl">蒙版</span></button>
     <button data-group="transform" data-icon="move" title="变换：位置 / 大小 / 旋转 / 不透明度"><span class="pr-lbl">变换</span></button>
-    <button data-group="time" data-icon="clock" title="时间：片段 / 原视频分段 / 蒙版帧范围"><span class="pr-lbl">时间</span></button>
+    <button data-group="time" data-icon="clock" title="时间：片段 / 整段分段 / 蒙版帧范围"><span class="pr-lbl">时间</span></button>
     <button data-group="frame" data-icon="crop" title="输出画幅：比例 / 扩图 / 裁切黑边 / 导出"><span class="pr-lbl">画幅</span></button>
     <button data-group="versions" data-icon="film" title="历史版本"><span class="pr-lbl">版本</span></button>
     <button data-group="export" data-icon="download" title="导出：打包这一步交给模型的素材、提示词和工作流，下载后可在自己的 ComfyUI 跑"><span class="pr-lbl">导出</span></button>
@@ -473,14 +473,21 @@
       <div class="panel" id="timePanel">
         <h3 class="ph-row">片段 <span class="sub" id="timeName"></span></h3>
         <div id="clipProps" hidden>
-          <div class="grid">
-            <label title="这个片段从第几帧开始（和拖时间轴上的片段一样）"><span>开始帧</span> <input type="number" id="clAt" step="1"></label>
-            <label title="这个片段到第几帧结束（和拖片段的右端一样）"><span>结束帧</span> <input type="number" id="clEnd" step="1"></label>
-            <label title="片段开头那一帧是原视频第几帧（和拖片段的左端一样，片段位置不变）"><span>原视频从第</span> <input type="number" id="clSrc" step="1"></label>
-            <label id="clSpeedRow" title="0.25–4 倍。慢放是重复帧（不插帧），画面会一卡一卡；改速度时开始帧不变，长度跟着变"><span>速度 ×</span> <input type="number" id="clSpeed" min="0.25" max="4" step="0.25"></label>
-            <label title="同一个图层的片段重叠时，行号小的盖在上面（也可以在时间轴上上下拖片段）"><span>第几行</span> <input type="number" id="clRow" min="1" max="32" step="1"></label>
+          <div class="seg cl-own" id="clOwnSw" role="radiogroup" aria-label="这个片段跟随图层还是单独设置">
+            <button type="button" data-own="0" title="在任何一段里移动 / 放大、改主体重绘范围，跟随的片段一起变">跟随图层</button>
+            <button type="button" data-own="1" title="这个片段有自己的一份（拷一份图层现在的），之后改位置、主体重绘范围只影响这一段">单独设置 ✥</button>
+          </div>
+          <div class="sub cl-own-note" id="clOwnNote"></div>
+          <div class="cl-range" title="这个片段在成片里从第几帧放到第几帧（和拖时间轴上的片段、拖两端一样）">
+            <span class="cl-k">成片里</span> 第 <input type="number" id="clAt" step="1"> – <input type="number" id="clEnd" step="1"> 帧 <span class="sub" id="clLen"></span>
+          </div>
+          <div class="cl-range" title="这个片段用的是原视频第几帧到第几帧（改起点 = 拖片段的左端，片段在成片里的位置不变；终点由长度和速度算出来）">
+            <span class="cl-k">用原视频</span> 第 <input type="number" id="clSrc" step="1"><span id="clSrcTo"> – <span id="clSrcEnd"></span></span> 帧
+            <label id="clSpeedRow" title="0.25–4 倍。慢放是重复帧（不插帧），画面会一卡一卡；改速度时开始帧不变，长度跟着变">速度 <input type="number" id="clSpeed" min="0.25" max="4" step="0.25">×</label>
             <label class="lock-ratio" id="clRevRow" title="这个片段从后往前放（用的原视频帧不变）"><input type="checkbox" id="clRev"> 倒放</label>
-            <label class="lock-ratio" title="不勾 = 跟随图层：在任何一段里移动 / 放大、改主体重绘范围，跟随的片段一起变。勾上 = 这个片段有自己的一份（拷一份图层现在的），之后只改它自己"><input type="checkbox" id="clOwn"> 单独设置（位置 / 主体重绘范围）</label>
+          </div>
+          <div class="grid">
+            <label title="同一个图层的片段重叠时，行号小的盖在上面（也可以在时间轴上上下拖片段）"><span>第几行</span> <input type="number" id="clRow" min="1" max="32" step="1"></label>
           </div>
           <div class="row tf-acts">
             <button type="button" class="ghostbtn" id="clSplit" data-icon="scissors" title="在播放头把这个片段切成两段（Ctrl+B）">分割</button>
@@ -501,9 +508,9 @@
         <div class="mask-stats sub" id="rtNote"></div>
       </div>
       <div class="panel" id="vsegPanel">
-        <h3 class="ph-row">原视频分段</h3>
+        <h3 class="ph-row">整段分段</h3>
         <div class="vseg-list" id="vsegList"></div>
-        <div class="row tf-acts"><button type="button" class="ghostbtn" id="vsegCut" data-icon="scissors" title="在播放头这一帧把整段视频切开。每段可以设成「生效」（编辑照常）或「保持原视频」（这段不重绘，编辑都不生效）。时间轴「分段」那一行的竖线 = 切点：拖动改位置，双击删除">在播放头切开</button></div>
+        <div class="row tf-acts"><button type="button" class="ghostbtn" id="vsegCut" data-icon="scissors" title="在播放头这一帧把整段视频切开。每段可以设成「编辑」（编辑照常）或「不编辑」（这段显示原片、不重绘，编辑都不生效）。时间轴「整段分段」那一行的竖线 = 切点：拖动改位置，双击删除">在播放头切开</button></div>
         <div class="mask-stats sub" id="vsegNote"></div>
       </div>
       <div class="panel" id="mrPanel">
