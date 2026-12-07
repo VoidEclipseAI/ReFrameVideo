@@ -8,7 +8,7 @@ retime = {speed, delay, reverse, freeze, pad, trim, cuts}：
 - trim：[a, b] 只用原视频第 a–b 帧（不挪动留下的帧）；正放 f < a 算还没出现、f > b 算放完了（倒放反过来）。
 - reverse：倒放（在图层自己的 start..end 里从后往前放）。
 - freeze：[a, b] 输出帧号，这几帧停在第 a 帧那个画面，b 之后接着放。
-- pad：放完后重绘框外扩（转成图层字段 clip_pad）。"""
+- pad：放完后重绘框外扩（2026-12-06 起不用了：放完后改成片段的 AI 延伸）。"""
 import math
 
 ABSENT, RUNOUT = -1, -2

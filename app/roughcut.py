@@ -25,7 +25,7 @@ def _pmap(fn, n):
         return list(ex.map(fn, range(n)))
 
 
-PREP_VER = 56                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
+PREP_VER = 57                  # 分区 / 粗剪的算法改了就加 1：旧缓存作废
 
 
 def prep_key(project, op):

@@ -376,6 +376,8 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
         ret_s.append(f"<Subject {subs}> (appears in [Shot 1]): partially_preserved - the same {h['what'].split(' ', 1)[-1]} throughout"
                      + (f" {look}" if look != "as shown in <Video 1>" else "") + "; it stays inside the moving grey box of <Video 1> in every frame "
                      "and moves naturally.")
+        if h.get("act"):                                 # 片段的 AI 延伸（2026-12-06）：用户写的这几帧在做什么
+            ret_s[-1] += f" {h['when'][0].upper() + h['when'][1:]}, <Subject {subs}> {h['act']}."
     fills = [f"the grey area {h['where']} is {h['what']}" for h in holes]
     fill_s = (join(fills)[0].upper() + join(fills)[1:] + ".") if fills else ""
     ref_bg = f", matching <Subject {env}>" if env else ""
@@ -410,7 +412,8 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
     shot = f"A {camera} of {who}" if camera else f"A shot of {who}"
     mvs = " ".join(f"<Subject {n_}> moves inside the moving grey box of <Video 1>, staying in it in every frame." for n_, h in mv)
     mvd = " ".join(f"<Subject {n_}> moves naturally inside the moving grey box of <Video 1> in every frame, {h['where'].replace('that ', '')}, "
-                   f"casting a soft shadow on the ground; the rest of the box is the scene behind it." for n_, h in mv)
+                   f"casting a soft shadow on the ground; the rest of the box is the scene behind it."
+                   + (f" {h['when'][0].upper() + h['when'][1:]}, <Subject {n_}> {h['act']}." if h.get("act") else "") for n_, h in mv)
     only = (f"There {'is' if nm == 1 else 'are'} only {_repair_NUM[nm] if nm < len(_repair_NUM) else nm} {'person' if nm == 1 else 'people'} "
             "in the foreground." if nm else "")
     summary = (f"[{' + '.join(tags)}] {shot}, exactly as laid out in <Video 1>. The shot {span}. {'The' if relight else 'Only the'} "

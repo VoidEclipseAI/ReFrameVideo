@@ -1172,39 +1172,70 @@ body #sidebar #layerList input.fr { min-height: 0; height: 20px; padding: 0 2px;
 #shapeEdit [hidden] { display: none !important; }   /* .mrow 的 display 会盖掉 hidden（运动蒙版不显示帧范围那行） */
 #motionKeys .mkgo { white-space: nowrap; }
 
-/* 「时间」面板：分段变速的每一段 */
-.rt-segs { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
-.rt-segs:empty { display: none; }
-.rt-seg { display: grid; grid-template-columns: 1fr auto 28px; gap: 6px; align-items: center; padding: 2px 4px; border-radius: var(--radius-s); font-size: var(--fs-body); cursor: pointer; }
-.rt-seg.on { outline: 1px solid var(--accent, var(--cv-blue-2)); }
-.rt-seg input { width: 56px; }
-
-/* 片段面板：跟随图层 / 单独设置（同生成面板的 .seg 二选一）；两行区间「成片里 / 用原视频」 */
-#clipProps .cl-own { margin: 2px 0 4px; }
-#clipProps .cl-own-note { font-size: var(--fs-caption); margin-bottom: 8px; }
-#clipProps .cl-range { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
-#clipProps .cl-range .cl-k { width: 56px; color: var(--sub); }
-#clipProps .cl-range input[type=number] { width: 56px; }
-#clipProps .cl-range label { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
-/* 「时间」组（2026-12-06 第三期）：片段面板里折叠的「这个图层」；最下面「播放与选区」收成一行 */
-#rtLayer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-#rtLayer summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: var(--fs-body); font-weight: 600; color: var(--text); }
-#rtLayer summary::-webkit-details-marker { display: none; }
-#rtLayer summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--sub); border-bottom: 1.5px solid var(--sub);
-  transform: rotate(-45deg); transition: transform .15s; margin: 0 2px 0 1px; }
-#rtLayer[open] summary::before { transform: rotate(45deg); }
+/* 「时间」组的片段面板（2026-12-06 用户看样张 web/tests/kit/time.html 定的排法）：小节之间一条分隔线 */
+#timePanel .cl-sec { padding: var(--sp-2) 0 var(--sp-3); border-top: 1px solid var(--line-soft); }
+#timePanel .cl-sec:first-of-type, #clipProps > .cl-sec:first-child { border-top: 0; }
+#timePanel .cl-sec > .sec-title { margin-top: 0; }
+#timePanel .cl-k { width: 52px; flex: none; color: var(--sub); white-space: nowrap; }
+#timePanel .cl-note { margin: var(--sp-1) 0 0; font-size: var(--fs-caption); }
+#timePanel .dis { opacity: .45; }
+/* ① 图层时间轴拆分：每个片段一块，块里一条迷你时间轴（整段视频的宽度） */
+.cl-blocks { display: flex; flex-direction: column; gap: 2px; }
+.cl-blk { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); min-height: var(--h-row); padding: 0 var(--sp-2); border-radius: var(--radius-s); cursor: pointer; }
+.cl-blk:hover { background: var(--panel2); }
+.cl-blk.on { background: var(--accent-weak); box-shadow: inset 2px 0 0 var(--accent); }
+.cl-blk b { font-weight: 500; white-space: nowrap; }
+.cl-mini { position: relative; height: 12px; background: var(--panel3); border-radius: var(--radius-xs); }
+.cl-mini i, .cl-bar i { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-xs); background: var(--cv-red); }
+.cl-mini i.hold { background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--c-white) 45%, transparent) 0 2px, transparent 2px 5px); }
+.cl-mini i.ai, .cl-bar i.ai { background: var(--panel3); background-image: repeating-linear-gradient(135deg, var(--cv-red) 0 2px, transparent 2px 6px); }
+.cl-mini em { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); }
+.cl-fr { color: var(--sub); font-size: var(--fs-caption); text-align: right; white-space: nowrap; }
+.cl-tag { display: inline-block; padding: 0 4px; margin-left: 2px; border-radius: var(--radius-xs); background: var(--panel3); color: var(--sub); font-size: var(--fs-micro); }
+.cl-ops { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+.cl-grow { flex: 1; }
+/* ② 时间位置：成片 / 原视频两条同比例的条，中间连线 */
+.cl-own-row { display: flex; align-items: center; gap: var(--sp-1); margin-bottom: var(--sp-2); }
+.cl-map { position: relative; margin: var(--sp-1) 0 var(--sp-2); }
+.cl-map:empty { display: none; }
+.cl-lane { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: var(--sp-2); height: 18px; }
+.cl-lane + svg + .cl-lane { margin-top: 6px; }
+.cl-lane span { color: var(--sub); font-size: var(--fs-caption); }
+.cl-bar { position: relative; height: 10px; background: var(--panel3); border-radius: var(--radius-xs); }
+.cl-bar i.src { background: var(--cv-gray-3); }
+.cl-map svg { position: absolute; left: 60px; top: 14px; width: calc(100% - 60px); height: 10px; overflow: visible; }
+.cl-map .cl-link { fill: var(--accent); opacity: .15; }
+.cl-map .cl-link-l { stroke: var(--accent); stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; opacity: .6; }
+.cl-nums { display: grid; grid-template-columns: 52px auto auto minmax(0, 1fr); align-items: center; gap: var(--sp-1) var(--sp-2); white-space: nowrap; }
+#clipProps { container-type: inline-size; }
+@container (max-width: 420px) { .cl-nums .cl-tail2 { grid-column: 2 / -1; margin-top: -2px; } .cl-nums .cl-tail2 .cl-chk:first-of-type { margin-left: 0; } }
+@container (max-width: 330px) { .cl-nums .cl-tail { grid-column: 2 / -1; margin-top: -2px; } }
+.cl-nums input[type=number] { width: 56px; text-align: center; }
+.cl-ro { display: inline-block; min-width: 56px; text-align: center; color: var(--sub); }
+.cl-chk { display: inline-flex; align-items: center; gap: 4px; margin-left: var(--sp-2); color: var(--text); }
+.cl-chk input { width: auto; min-width: 0; margin: 0; }
+.cl-tail { display: flex; align-items: center; flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+.cl-nudge { display: flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-2); }
+.cl-nudge .cl-k { width: auto; margin-right: var(--sp-1); }
+.cl-nudge input { width: 48px; text-align: center; }
+/* ③ 播放方式 */
+.cl-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-2); }
+.cl-line .icon-btn { white-space: nowrap; }
+.cl-line:first-of-type { margin-top: 0; }
+.cl-line .seg button { min-width: 38px; }
+.cl-line input[type=number] { width: 52px; text-align: center; }
+.cl-line .cl-k2 { width: auto; margin-left: var(--sp-4); }
+/* ④ AI 延伸 */
+.cl-ext { display: grid; grid-template-columns: 52px 56px 16px minmax(0, 1fr); align-items: center; gap: var(--sp-1) var(--sp-2); min-height: var(--h-row); margin-top: 2px; }
+.cl-ext input[type=number] { width: 56px; text-align: center; }
+.cl-ext .cl-ext-p { width: 100%; min-width: 0; }
+/* ⑤ 选中主体的蒙版帧范围（组件 .range-row） */
+#mrList .rng-fr input { width: 52px; text-align: center; }
+.cl-reset { margin-top: var(--sp-2); }
 #tlPanel .tl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-body); }
 #tlPanel .tl-row label { display: flex; align-items: center; gap: 4px; }
 #tlPanel .tl-row input { width: 52px; }
 #tlPanel .tl-row .ghostbtn { margin-left: auto; }
-.mr-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
-.mr-list:empty { display: none; }
-.mr-row { display: grid; grid-template-columns: 10px 1fr auto; gap: 6px; align-items: center; font-size: var(--fs-body); }
-.mr-row.off { opacity: .45; }
-.mr-row .sw { width: 10px; height: 10px; border-radius: var(--radius-xs); }
-.mr-row .mr-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mr-row input { width: 52px; }
-
 /* ── 组件库（UI 重塑第 3 期，见 docs/设计规范.md「组件」）──────────────
    新面板只拼这些；第 6 期逐分区把旧写法换过来。按钮 / 二选一 / 复选沿用现有类名，规范里写了目标样式。 */
 /* 面板标题右边 / 小标题右边的操作按钮 */

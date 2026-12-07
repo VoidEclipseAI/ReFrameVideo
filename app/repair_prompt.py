@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from clips import RUNOUT_SUFFIX as _RUNOUT
+from clips import EXT_SUFFIX as _EXT
 
 # 2026-11-05 用户定（repair-v4，试验 tests/补瑕疵按图层/）：空区按「哪个图层造成的」分块（人原位置的洞、边缘外扩那圈、
 # 扩大重绘范围的带；画框外 / 其余单独一块），每块单独问一次：左 = 粗剪这一帧（空区灰），右 = 选用的首帧 / 尾帧，
@@ -80,8 +80,9 @@ def hole_regions(zone, keep=None, layout=None, rect=None, i=0):
         names = {o["id"]: o["name"] for o in layout.objs}
         for oid, m in layout.holes_by_layer(i).items():
             m = to_frame(m, rect, False) if m.shape != zone.shape else m
-            base = oid[:-len(_RUNOUT)] if oid.endswith(_RUNOUT) else None   # 调速放完后的重绘框：「<图层名>#放完后」
-            out.append((names.get(base, base) + _RUNOUT if base else names.get(oid, oid), tidy(m & empty)))
+            suf = next((x for x in _EXT.values() if oid.endswith(x)), None)   # 片段的 AI 延伸那一块：「<图层名>#往前加 / #往后加」
+            base = oid[:-len(suf)] if suf else None
+            out.append((names.get(base, base) + suf if base else names.get(oid, oid), tidy(m & empty)))
         taken = np.zeros_like(empty)
         for _, m in out:
             taken |= m
@@ -149,26 +150,29 @@ def motion_holes(project, vid, log):
     return out, names
 
 
-def retime_holes(layout, log):
-    """图层片段放完后接着画（clips.py）：每个有放完后重绘框的片段分身 → 一条 {where, what, move: True}（主体 = 图层的识别词），
+def ext_holes(layout, log):
+    """图层片段的 AI 延伸（clips.ext_spans）：每块 → 一条 {where, what, move: True, act, when}（主体 = 图层的识别词，act = 用户写的这几帧在做什么），
     和那一块在补瑕疵分块里的名字（这块不问 VL：VL 只会答背景）。"""
     from project import obj_word
     out, names = [], set()
     if layout is None:
         return out, names
-    W = layout.project.data["w"]
-    for oid, (bb, t1) in getattr(layout, "runout", {}).items():
+    W, fps = layout.project.data["w"], float(layout.project.data.get("fps") or 24)
+    for oid, lst in getattr(layout, "exts", {}).items():
         o = next(x for x in layout.objs if x["id"] == oid)
         word = obj_word(o)
-        cx = (bb[0] + bb[2]) / 2                         # 框按图层变换摆到现在的位置后再说在哪边（移动过的副本不在原来那边）
-        box = layout._runout_box(oid, bb) if hasattr(layout, "_runout_box") else None
-        if box is not None and box.any():
-            xs = np.nonzero(box.any(0))[0]
-            cx = (xs[0] + xs[-1]) / 2 / box.shape[1] * W
-        where = f"that stays {_side(cx, W)} of the frame"
-        out.append(dict(where=where, what=word if word.lower().startswith(("a ", "an ", "the ")) else "the " + word, move=True))   # fill_prompt 会写「the same <词> throughout」
-        names.add(o["name"] + _RUNOUT)
-        log(f"  图层「{o['name']}」第 {t1} 帧起放完了：接着画同一个 {word}（{where}）")
+        for kind, bb, a, b, text in lst:
+            cx = (bb[0] + bb[2]) / 2                     # 框按片段变换摆到现在的位置后再说在哪边（移动过的副本不在原来那边）
+            box = layout._ext_box(oid, bb) if hasattr(layout, "_ext_box") else None
+            if box is not None and box.any():
+                xs = np.nonzero(box.any(0))[0]
+                cx = (xs[0] + xs[-1]) / 2 / box.shape[1] * W
+            where = f"that stays {_side(cx, W)} of the frame"
+            when = f"from {a / fps:.1f} s to {(b + 1) / fps:.1f} s"
+            out.append(dict(where=where, what=word if word.lower().startswith(("a ", "an ", "the ")) else "the " + word, move=True,
+                            act=text.strip().rstrip("."), when=when))   # fill_prompt 会写「the same <词> throughout」
+            names.add(o["name"] + _EXT[kind])
+            log(f"  图层「{o['name']}」{'往前' if kind == 'pre' else '往后'}加第 {a}–{b} 帧：画同一个 {word}（{where}）{('：' + text) if text else ''}")
     return out, names
 
 
@@ -184,7 +188,7 @@ def build(project, engine, work, zones, ends, has_bg, cards, keep, scene, log, c
     holes, answers = [], []
     camera = CAM_FALLBACK
     movers, mover_names = motion_holes(project, vid, log)
-    rmovers, rnames = retime_holes(layout, log)
+    rmovers, rnames = ext_holes(layout, log)
     movers, mover_names = movers + rmovers, mover_names | rnames
     log('  提示词方案：补瑕疵 v4（空区按图层分块，每块对照粗剪和选用的参考帧问一次）')
     if ends and hasattr(engine, 'describe') and vl:

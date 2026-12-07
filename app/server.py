@@ -226,7 +226,7 @@ def start_job(fn, name=None, pid=None):
 
 # ---------- 项目 ----------
 
-API_VERSION = 277       # 前端会检查：服务端比页面旧时提示重启
+API_VERSION = 278       # 前端会检查：服务端比页面旧时提示重启
 
 
 @app.get("/api/info")
@@ -2429,32 +2429,29 @@ async def set_frame_edits(pid: str, oid: str, i: int, request: Request):
 
 
 LAYER_FIELDS = ("name", "tf", "z", "opacity", "visible", "locked", "off", "edge", "grow", "box_ext", "ext_masks", "keep_masks", "hole_prefill",
-                "face_protect", "track", "desc", "clips", "clip_pad") + MASK_OPTS + PROJ.CLEAN_OPTS
+                "face_protect", "track", "desc", "clips") + MASK_OPTS + PROJ.CLEAN_OPTS
 
 
 def _clean_clips(p, o, item):
     """图层片段（clips.py）校验：只有普通的根图层能分片段（部位跟父图层走；蒙版图层没有「原视频里的动作」）。不合格抛 400。
-    返回 (规整后的 clips（None = 照原时间）, clip_pad)。"""
-    cl, pad = item.get("clips", o.get("clips")), item.get("clip_pad", o.get("clip_pad") or 0)
+    返回规整后的 clips（None = 照原时间）。"""
+    cl = item.get("clips", o.get("clips"))
     if cl is not None and (o.get("parent_id") or any(o.get(k) for k in ("shape", "motion", "prefill", "protect", "bgswap"))):
         raise HTTPException(400, "这个图层不能分片段（部位跟着所在的图层走；蒙版图层没有动作）")
     try:
-        pad = int(round(float(pad or 0)))
-        if not 0 <= pad <= 2000:
-            raise ValueError("放完后重绘框外扩要在 0–2000 像素之间")
-        return CL.clean(cl, p.data["n"], int(o.get("start") or 0), int(o["end"]) if o.get("end") is not None else p.data["n"] - 1), pad
+        return CL.clean(cl, p.data["n"], int(o.get("start") or 0), int(o["end"]) if o.get("end") is not None else p.data["n"] - 1)
     except (TypeError, ValueError) as e:
         raise HTTPException(400, str(e))
 
 
 def _set_fields(p, o, item):
     """把 item 里的图层字段写进 o。运动蒙版改了 track：按它重新生成遮罩（不合格抛 400）；别的图层不收 track / desc。
-    clips / clip_pad：校验后写进去，等于照原时间时删掉 clips 这个字段。"""
-    clipped = None
-    if "clips" in item or "clip_pad" in item:
-        clipped = _clean_clips(p, o, item)                # 先检查（不合格整个 400），图层字段写完再写片段
+    clips：校验后写进去，等于照原时间时删掉这个字段。"""
+    clipped = False
+    if "clips" in item:
+        clipped = True, _clean_clips(p, o, item)                # 先检查（不合格整个 400），图层字段写完再写片段
     for k in LAYER_FIELDS:
-        if k not in item or k in ("clips", "clip_pad"):
+        if k not in item or k == "clips":
             continue
         if k in ("track", "desc") and not o.get("motion"):
             continue
@@ -2466,11 +2463,11 @@ def _set_fields(p, o, item):
                     raise HTTPException(400, str(e))
             continue
         o[k] = str(item[k] or "")[:300] if k == "desc" else item[k]
-    if clipped is not None:
-        cl, pad = clipped
+    if clipped:
+        cl = clipped[1]
         s = int(o.get("start") or 0)
         e = int(o["end"]) if o.get("end") is not None else p.data["n"] - 1
-        if cl and len(cl) == 1 and CL.is_identity_timing(cl[0], s, e):   # 只剩一个照原时间的片段（合并回去了）：它的位置 / 重绘设置写回图层，去掉片段
+        if cl and len(cl) == 1 and CL.is_identity_timing(cl[0], s, e) and not (cl[0].get("pre") or cl[0].get("post")):   # 只剩一个照原时间的片段（合并回去了）：它的位置 / 重绘设置写回图层，去掉片段（有 AI 延伸的留着：图层上没地方放）
             c = cl[0]
             if c.get("tf"):
                 o["tf"] = dict(o.get("tf") or {}, **c["tf"])
@@ -2480,10 +2477,6 @@ def _set_fields(p, o, item):
             o.pop("clips", None)
         else:
             o["clips"] = cl
-        if pad:
-            o["clip_pad"] = pad
-        else:
-            o.pop("clip_pad", None)
 
 
 @app.patch("/api/p/{pid}/obj/{oid}")
@@ -2515,7 +2508,7 @@ def update_layers(pid: str, body: dict = Body(...)):
                 MM.clean_track(item["track"], p.data["n"], p.data["w"], p.data["h"])
             except ValueError as e:
                 raise HTTPException(400, str(e))
-        if "clips" in item or "clip_pad" in item:          # 图层片段同上：先检查
+        if "clips" in item:                                # 图层片段同上：先检查
             _clean_clips(p, o, item)
     for item in items:
         o = p.obj(item["id"])

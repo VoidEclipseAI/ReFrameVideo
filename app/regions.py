@@ -14,7 +14,7 @@ import numpy as np
 
 from engine import h3_canvas, h3_frames, h3_latent_groups, h3_latent_mask
 import clips as CL
-from clips import RUNOUT_SUFFIX as RUNOUT_KEY
+from clips import EXT_SUFFIX
 
 KEEP, REDRAW, EMPTY, BODY, TRANS = 0, 1, 2, 3, 4
 # 过渡（H3 画布像素，项目设置 trans = {grow, avoid}，视频生成面板调）：重绘区（重绘 + 空区）往外扩 grow，
@@ -289,16 +289,19 @@ class _Layout:
         self.bg_moved = self.bm is not None and any(f != i for i, f in enumerate(self.bm))   # 只是切开（每帧还是原来那帧）不算改动
         self.bgholes = [o for o in objs if o["id"] in self.plate and o["id"] not in lifted_ids] if self.bm is not None else []
         self.shown = [o for o in objs if visible(o)]
-        self.runout = {}                                   # 片段放完后接着画：{片段分身 id: (它最后一帧的外接框（原片坐标，含 pad）, 从第几帧起)}
+        self.exts = {}                                     # 片段的 AI 延伸（clips.ext_spans）：{片段分身 id: [(pre / post, 放宽后的外接框（原片坐标）, 第一帧, 最后一帧, 描述)]}
+        shown_ids = {x["id"] for x in self.shown}
         for o in self.shown:
             if o["id"] not in self.clipped or o.get("parent_id"):
                 continue
-            ro = CL.runout(o["clips"], int(o["start"]), int(o["end"]), self.n)
-            bb = ro and (o.get("bboxes") or [None] * self.n)[ro[1]]
-            iid = ro and f"{o['id']}{CL.INST}{ro[0]}"
-            if bb and any(x["id"] == iid for x in self.shown):
-                pad = int(o.get("clip_pad") or 0)
-                self.runout[iid] = ([bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad], ro[2])
+            boxes = o.get("bboxes") or [None] * self.n
+            for x in CL.ext_spans(o["clips"], self.n):
+                iid, bb = f"{o['id']}{CL.INST}{x['cid']}", boxes[x["src"]] if 0 <= x["src"] < len(boxes) else None
+                if not bb or iid not in shown_ids:
+                    continue
+                bw, bh = bb[2] - bb[0], bb[3] - bb[1]            # 左右各放宽一倍宽、上下各放宽一点（人能在框里走一段）
+                big = [bb[0] - bw, bb[1] - bh * CL.EXT_PAD_Y, bb[2] + bw, bb[3] + bh * CL.EXT_PAD_Y]
+                self.exts.setdefault(iid, []).append((x["kind"], big, x["a"], x["b"], x["text"]))
         # 主体身上要留空的部分：轮廓重绘为负数（贴边一圈）、主体局部保留（范围外）。没移动的主体也生效
         self.shrink = {o["id"]: -float(o["ring_redraw"]) for o in self.shown if float(o.get("ring_redraw") or 0) <= -1}
         self.keep = {}
@@ -561,9 +564,10 @@ class _Layout:
             if b.any():                                  # 空区改成方块（不留人形：H3 / Qwen 会照人形空洞画出人）
                 # 往里收（空区扩展为负）最多收到这一帧物体自己的轮廓：原来的人不能从洞里露出来（和预览一样）
                 add(o["id"], (self._hole_grow(o, self._hole_shape(o, b)) | self.hole(o["id"], i)) & ~covered)
-        for oid, (bb, t1) in self.runout.items():         # 调速放完后：最后放到那一帧的外接框（跟着图层变换）= 空区，提示词里写成这个主体接着动
-            if i >= t1:
-                add(oid + RUNOUT_KEY, self._runout_box(oid, bb) & ~covered)
+        for oid, lst in self.exts.items():                # AI 延伸：片段第一帧 / 最后一帧放宽后的外接框（跟着片段变换）= 空区，提示词里写成这个主体
+            for kind, bb, a, b, _ in lst:
+                if a <= i <= b:
+                    add(oid + EXT_SUFFIX[kind], self._ext_box(oid, bb) & ~covered)
         for o in self.shown:                             # 轮廓重绘为负数 / 主体局部保留范围外：图层身上不贴的部分 = 空区（完全重绘）
             if o["id"] in self.trim:
                 c = self.cmask(o["id"], i)
@@ -636,8 +640,8 @@ class _Layout:
             out[o["id"]] = box & ~covered
         return out
 
-    def _runout_box(self, oid, bb):
-        """调速放完后的重绘框（这个布局的分辨率）：原片坐标的外接框 bb 按图层变换摆到现在的位置。"""
+    def _ext_box(self, oid, bb):
+        """AI 延伸的重绘框（这个布局的分辨率）：原片坐标的外接框 bb 按片段分身的变换摆到现在的位置。"""
         x0, y0, x1, y1 = (v * self.s for v in bb)
         corners = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], np.float64)
         M = self.Ms.get(oid)

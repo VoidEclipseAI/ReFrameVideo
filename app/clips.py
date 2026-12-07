@@ -17,16 +17,19 @@
   原位置的设置（hole_*）留在图层上：洞只有一个，跟着原视频走。
 第 t 帧（at ≤ t < at + len）这个片段显示原视频第 src ± floor(ph + (t − at) × speed) 帧，要在图层自己的 start..end 里。
 
-图层字段 clip_pad：放完后重绘框往外扩几像素（原视频像素，默认 0）。
+- pre / post：AI 延伸（2026-12-06 用户定，代替以前自动的「放完后接着画」）：在片段前面 / 后面加几帧（输出帧数，没有 = 0 = 不加，
+  这几帧这个人不出现），pre_p / post_p 是这几帧他在做什么（英文，写进 H3 提示词；空 = 接着动）。
+  加出来的帧只延伸到同一个图层别的片段之间的空档（不会同时出现两个这个人；往后加先占，往前加占剩下的）、不超出视频。
+  这几帧在片段第一帧（往前加）/ 最后一帧（往后加）的外接框（左右各放宽一倍宽、上下各放宽 EXT_PAD_Y，跟着这个片段的变换）里当空区，
+  提示词里写成这个主体（ext_spans、regions._Layout.exts、repair_prompt.ext_holes）。
 
 两套时钟（和以前的调速一样）：
 - 原位置的洞照原视频的时间：图层有片段时，原来那个人整段都被拿走（第 t 帧的洞 = 原来第 t 帧的遮罩）。
 - 每个片段是一个「分身」（regions._Layout 里展开成 <图层 id>@<片段 id>，像复制的图层：自己的本体，不留洞）。
 片段之间的空档：这个人不在，原位置照旧是空区（涂灰；用户可以勾「空区预填背景」）。
 
-放完后：原来这个人到视频结束都还在（正放：图层 end = 最后一帧；最后一个片段倒放：start = 第 0 帧），
-最后一个片段（结束得最晚的）放完以后到视频结束，在它最后一帧的外接框（+ clip_pad，跟着这个片段的变换）里当空区，
-提示词里写成这个主体接着动（repair_prompt.retime_holes）。
+旧项目里自动的「放完后接着画」（原来这个人到视频结束都还在、最后一个片段放完以后）打开时转成最后那个片段的 post（project._migrate，
+old_runout），之后只有 pre / post 才延伸；图层字段 clip_pad（放完后重绘框外扩）去掉了。
 
 旧项目的 retime（速度 / 延迟 / 截取 / 定格 / 倒放 / 分段变速）打开时用 from_retime 转成片段，逐帧一样（tests/refactor/test_clips.py）。
 前端 web/app/07h-retime.js 有同一套片段计算，改一边要改另一边。"""
@@ -34,8 +37,10 @@ import math
 import uuid
 
 SPEED_MIN, SPEED_MAX = 0.25, 4.0
-ABSENT, RUNOUT = -1, -2
-RUNOUT_SUFFIX = "#放完后"                              # 补瑕疵分块里放完后重绘框那一块的键：<片段分身 id>#放完后
+ABSENT, RUNOUT = -1, -2                                # RUNOUT = 这一帧是 AI 延伸（combined 里用）
+EXT_SUFFIX = {"pre": "#往前加", "post": "#往后加"}       # 补瑕疵分块里 AI 延伸那一块的键：<片段分身 id>#往前加 / #往后加
+EXT_PAD_Y = 0.15                                       # AI 延伸框上下各放宽外接框高度的几成（左右各放宽一倍宽）
+EXT_TEXT_MAX = 300
 INST = "@"                                             # 片段分身的 id：<图层 id>@<片段 id>
 MAX_CLIPS, MAX_ROWS = 200, 32
 TF_KEYS = ("x", "y", "sx", "sy", "rot")
@@ -147,6 +152,21 @@ def clean(clips, n, s, e):
             cid = new_id()
         ids.add(cid)
         d = dict(id=cid, at=at, len=ln, src=src, speed=round(speed, 4), ph=round(max(ph, 0.0), 9), rev=bool(c.get("rev")), row=row)
+        for k in ("pre", "post"):                       # AI 延伸：0 = 不加（字段不写）
+            try:
+                v = int(round(float(c.get(k) or 0)))
+            except (TypeError, ValueError):
+                raise ValueError("片段的往前 / 往后加帧数要是整数")
+            if not 0 <= v <= 4 * n:
+                raise ValueError("片段的往前 / 往后加帧数超出范围")
+            if v:
+                d[k] = v
+            t = c.get(k + "_p")
+            if t is not None and not isinstance(t, str):
+                raise ValueError("片段的延伸描述要是文字")
+            t = (t or "").strip()[:EXT_TEXT_MAX]
+            if v and t:
+                d[k + "_p"] = t
         tf = _clean_tf(c.get("tf"))
         if tf is not None:
             d["tf"] = tf
@@ -161,7 +181,7 @@ def clean(clips, n, s, e):
     out.sort(key=lambda c: (c["row"], c["at"]))
     if len(out) == 1:
         c = out[0]
-        if is_identity_timing(c, s, e) and "tf" not in c and "m" not in c:
+        if is_identity_timing(c, s, e) and not any(k in c for k in ("tf", "m", "pre", "post")):
             return None
     return out
 
@@ -178,30 +198,60 @@ def tmaps(clips, n):
 
 
 def combined(clips, s, e, n):
-    """整个图层一张表（界面、叠加层用）：每帧取最上面那一行的片段；没有片段的帧 = ABSENT，放完后的帧 = RUNOUT。"""
+    """整个图层一张表（界面、叠加层用）：每帧取最上面那一行的片段；没有片段的帧 = ABSENT，AI 延伸的帧 = RUNOUT。"""
     m = [ABSENT] * n
     for c in sorted(clips, key=lambda c: -c["row"]):   # 下面的行先写，上面的行盖上去
         for t in range(max(0, c["at"]), min(n, c["at"] + c["len"])):
             m[t] = frame_of(c, t)
-    ro = runout(clips, s, e, n)
-    if ro:
-        for t in range(ro[2], n):
+    for x in ext_spans(clips, n):
+        for t in range(x["a"], x["b"] + 1):
             if m[t] == ABSENT:
                 m[t] = RUNOUT
     return m
 
 
-def runout(clips, s, e, n):
-    """放完后要接着画吗：(片段 id, 它最后一帧是原视频第几帧, 从输出第几帧起) 或 None。"""
+def ext_spans(clips, n):
+    """AI 延伸实际占的帧：[{cid, kind（pre / post）, a, b（输出帧，含两头）, src（框取原视频第几帧的外接框）, text}]。
+    只延伸到同一个图层所有片段本体之外的空档、不超出视频；往后加先占（按片段结束的先后），往前加占剩下的。
+    前端 07h-retime.js clipExtSpans 同一套。"""
+    used = [False] * n
+    for c in clips:
+        for t in range(max(0, c["at"]), min(n, c["at"] + c["len"])):
+            used[t] = True
+    out = []
+    for kind in ("post", "pre"):
+        order = sorted(clips, key=lambda c: (c["at"] + c["len"], c["row"])) if kind == "post" else sorted(clips, key=lambda c: (-c["at"], c["row"]))
+        for c in order:
+            k = int(c.get(kind) or 0)
+            if not k:
+                continue
+            step, t0 = (1, c["at"] + c["len"]) if kind == "post" else (-1, c["at"] - 1)
+            ts = []
+            t = t0
+            while len(ts) < k and 0 <= t < n and not used[t]:
+                ts.append(t)
+                t += step
+            if not ts:
+                continue
+            for t in ts:
+                used[t] = True
+            out.append(dict(cid=c["id"], kind=kind, a=min(ts), b=max(ts),
+                            src=last_frame(c) if kind == "post" else c["src"], text=c.get(kind + "_p") or ""))
+    return out
+
+
+def old_runout(clips, s, e, n):
+    """旧版自动的「放完后接着画」（2026-12-06 以前）：(片段 id, 从输出第几帧起) 或 None。只给旧项目转换用（project._migrate）。
+    原来这个人到视频结束都还在（正放：图层 end = 最后一帧；最后一个片段倒放：start = 第 0 帧），结束得最晚的那个片段放完以后到视频结束。"""
     if not clips:
         return None
     last = max(clips, key=lambda c: (c["at"] + c["len"], -c["row"]))
     t1 = last["at"] + last["len"]
     if not 0 < t1 < n:
         return None
-    if (s if last.get("rev") else e) != (0 if last.get("rev") else n - 1):   # 原来这个人到视频结束都还在
+    if (s if last.get("rev") else e) != (0 if last.get("rev") else n - 1):
         return None
-    return last["id"], last_frame(last), t1
+    return last["id"], t1
 
 
 def span(clips, n):
@@ -247,7 +297,7 @@ def from_retime(rt, s, e, n):
 
 # ── 背景片段（2026-12-06 用户定「背景也能切片段」）：项目字段 bg_clips，同一套片段格式 ──
 # 背景 = 原视频里图层以外的整幅画面。第 t 帧的背景（粗剪的底）取原视频第 bg_map[t] 帧；没有片段的帧 = 背景整幅是空区（涂灰、重绘）。
-# 背景只有一行、片段不重叠（用户定），没有自己的位置 / 重绘设置（tf / m），没有放完后。
+# 背景只有一行、片段不重叠（用户定），没有自己的位置 / 重绘设置（tf / m），没有 AI 延伸。
 # 图层照自己的时间：原位置的洞按背景的时间（第 t 帧的洞 = 原视频第 bg_map[t] 帧的遮罩），所以背景调过速时，
 # 没动过的图层在本体时间和背景时间不一样的帧也留洞（regions._Layout.lifted_i）。视频分段「不编辑」的帧照旧显示原片。
 # 前端 07h-retime.js bgMap 同一套。
@@ -259,7 +309,7 @@ def clean_bg(clips, n):
         return None
     if not isinstance(clips, list):
         raise ValueError("片段格式不对")
-    clips = [{k: v for k, v in c.items() if k not in ("tf", "m")} if isinstance(c, dict) else c for c in clips]
+    clips = [{k: v for k, v in c.items() if k not in ("tf", "m", "pre", "post", "pre_p", "post_p")} if isinstance(c, dict) else c for c in clips]
     out = clean(clips, n, 0, n - 1)
     if not out:
         return out

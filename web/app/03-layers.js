@@ -708,7 +708,7 @@ const snap = (o) => JSON.parse(JSON.stringify({ id: o.id, name: o.name, tf: o.tf
   hole_rect: +(o.hole_rect || 0), hole_dilate: +(o.hole_dilate || 0), hole_t: +(o.hole_t || 0), ring_redraw: +(o.ring_redraw || 0), box_redraw: o.box_redraw || null, edge_fill: o.edge_fill || null, off: o.off || null, face_protect: o.face_protect || null,
   fill_holes: +(o.fill_holes || 0), despeckle: +(o.despeckle || 0), smooth_t: +(o.smooth_t || 0), hole_prefill: o.hole_prefill || null,
   ...(o.motion ? { track: o.track || [], desc: o.desc || "" } : {}),   // 运动蒙版：关键帧和物体描述也能撤销
-  ...(canRetime(o) ? { clips: o.clips ?? null, clip_pad: o.clip_pad || 0 } : {}) }));          // 图层片段（07h-retime.js）
+  ...(canRetime(o) ? { clips: o.clips ?? null } : {}) }));          // 图层片段（07h-retime.js）
 function commit(os, fn, label, before = null) {   // 改图层：记录改之前的状态 → 改 → 存到服务器
   before = before || os.map(snap);
   os.forEach(fn);

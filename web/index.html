@@ -189,7 +189,7 @@
     <button data-group="gen" data-icon="sparkles" title="生成：视频编辑时是视频生成，图片编辑时是图片生成"><span class="pr-lbl" id="genRailLbl">生成</span></button>
     <button data-group="mask" data-icon="mask" title="蒙版（P）"><span class="pr-lbl">蒙版</span></button>
     <button data-group="transform" data-icon="move" title="变换：位置 / 大小 / 旋转 / 不透明度"><span class="pr-lbl">变换</span></button>
-    <button data-group="time" data-icon="clock" title="时间：片段 / 蒙版帧范围"><span class="pr-lbl">时间</span></button>
+    <button data-group="time" data-icon="clock" title="时间：片段、播放与选区"><span class="pr-lbl">时间</span></button>
     <button data-group="frame" data-icon="crop" title="输出画幅：比例 / 扩图 / 裁切黑边 / 导出"><span class="pr-lbl">画幅</span></button>
     <button data-group="versions" data-icon="bookmark" title="历史版本"><span class="pr-lbl">版本</span></button>
     <button data-group="export" data-icon="download" title="导出：打包交给模型的素材、提示词和工作流"><span class="pr-lbl">导出</span></button>
@@ -470,45 +470,80 @@
       <div class="sb-scroll">
       <div class="panel" id="timePanel">
         <h3 class="ph-row">片段 <span class="sub" id="timeName"></span></h3>
-        <div id="clipProps" hidden>
-          <div class="seg cl-own" id="clOwnSw" role="radiogroup" aria-label="这个片段跟随图层还是单独设置">
-            <button type="button" data-own="0" title="在任何一段里移动 / 放大、改主体重绘范围，跟随的片段一起变">跟随图层</button>
-            <button type="button" data-own="1" title="这个片段有自己的一份（拷一份图层现在的），之后改位置、主体重绘范围只影响这一段">单独设置 ✥</button>
-          </div>
-          <div class="sub cl-own-note" id="clOwnNote"></div>
-          <div class="cl-range" title="这个片段在成片里从第几帧放到第几帧（和拖时间轴上的片段、拖两端一样）">
-            <span class="cl-k">成片里</span> 第 <input type="number" id="clAt" step="1"> – <input type="number" id="clEnd" step="1"> 帧 <span class="sub" id="clLen"></span>
-          </div>
-          <div class="cl-range" title="这个片段用的是原视频第几帧到第几帧（改起点 = 拖片段的左端，片段在成片里的位置不变；终点由长度和速度算出来）">
-            <span class="cl-k">用原视频</span> 第 <input type="number" id="clSrc" step="1"><span id="clSrcTo"> – <span id="clSrcEnd"></span></span> 帧
-            <label id="clSpeedRow" title="0.25–4 倍。慢放是重复帧（不插帧），画面会一卡一卡；改速度时开始帧不变，长度跟着变">速度 <input type="number" id="clSpeed" min="0.25" max="4" step="0.25">×</label>
-            <label class="lock-ratio" id="clRevRow" title="这个片段从后往前放（用的原视频帧不变）"><input type="checkbox" id="clRev"> 倒放</label>
-          </div>
-          <div class="grid">
-            <label title="同一个图层的片段重叠时，行号小的盖在上面（也可以在时间轴上上下拖片段）"><span>第几行</span> <input type="number" id="clRow" min="1" max="32" step="1"></label>
-          </div>
-          <div class="row tf-acts">
-            <button type="button" class="ghostbtn" id="clSplit" data-icon="scissors" title="在播放头把这个片段切成两段（Ctrl+B）">分割</button>
-            <button type="button" class="ghostbtn" id="clFreeze" data-icon="freeze" title="在播放头停住（先填秒数，默认 1 秒；插入一个定格片段，后半段往后挪）">定格</button>
-            <button type="button" class="ghostbtn" id="clDup" data-icon="copy" title="同一时间复制一份，放到下面没有重叠的一行（复制出来的单独设置）">复制</button>
-            <button type="button" class="ghostbtn" id="clMerge" data-icon="merge" title="和同一行紧接着的下一段合回一段（同一处切开的才行）">合并</button>
-            <button type="button" class="ghostbtn" id="clDel" data-icon="trash" title="删掉这个片段（Delete）。这几帧这个人不在，原位置照旧是空区">删除</button>
+        <div class="cl-sec" id="clListSec">
+          <div class="sec-title">图层时间轴拆分 <span class="sub" id="clCount"></span>
+            <details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">每块是一个片段，条上的色块 = 它在整段视频里的位置，竖线 = 播放头。点一块 = 选中，下面改它。在时间轴上拖动也一样。</div></details></div>
+          <div class="cl-blocks" id="rtClips"></div>
+          <div class="cl-ops">
+            <button type="button" class="icon-btn txt" id="clSplit" data-icon="scissors" title="在播放头把选中的片段切成两段（Ctrl+B）">分割</button>
+            <button type="button" class="icon-btn txt" id="clDup" data-icon="copy" title="同一时间复制一份，放到下面没有重叠的一行（复制出来的单独设置）">复制</button>
+            <button type="button" class="icon-btn txt" id="clMerge" data-icon="merge" title="和右边紧接着的那段接回一段（只有同一处切开的两段才能接回）">接回下一段</button>
+            <span class="cl-grow"></span>
+            <button type="button" class="icon-btn txt danger" id="clDel" data-icon="trash" title="删掉选中的片段（Delete）。这几帧这个人不在，原位置照旧是空区">删除</button>
           </div>
         </div>
-        <details class="fr-sec fr-adv" id="rtLayer">
-          <summary title="这个图层的所有片段、放完后怎么办、还原">这个图层</summary>
-          <div class="rt-segs" id="rtClips"></div>
-          <div class="grid">
-            <label title="最后一个片段放完了而原来这个主体到视频结束还在：之后在它最后一帧的外接框里接着画（交给 H3）。这个框往外扩几像素（原视频像素）"><span>放完后重绘框外扩 px</span> <input type="number" id="rtPad" min="0" max="2000" step="1"></label>
+        <div id="clipProps" hidden>
+          <div class="cl-sec">
+            <div class="sec-title"><span id="clPosTitle"></span></div>
+            <div class="cl-own-row">
+              <div class="seg cl-own" id="clOwnSw" role="radiogroup" aria-label="这个片段跟随图层还是单独设置">
+                <button type="button" data-own="0" title="在任何一段里移动 / 放大、改主体重绘范围，跟随的片段一起变">跟随图层</button>
+                <button type="button" data-own="1" title="这个片段有自己的一份（拷一份图层现在的），之后改位置、主体重绘范围只影响这一段">单独设置 ✥</button>
+              </div>
+              <details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">跟随图层：改位置、主体重绘范围 = 改整个图层，跟随的片段一起变。单独设置：只影响这一段。</div></details>
+            </div>
+            <div class="cl-map" id="clMap"></div>
+            <div class="cl-nums">
+              <span class="cl-k">成片</span>
+              <span>第 <input type="number" id="clAt" step="1" title="这个片段在成片里从第几帧开始（和拖时间轴上片段的左端一样）"></span>
+              <span>– <input type="number" id="clEnd" step="1" title="这个片段在成片里放到第几帧（和拖时间轴上片段的右端一样）"></span>
+              <span class="sub cl-tail"><span id="clLen"></span>
+                <label class="cl-chk" id="clSyncRow" title="勾上 = 成片第几帧就用原视频第几帧（开始、结束都对上，1×）。改了速度就只能对上一头，看下一行"><input type="checkbox" id="clSync"><span>同步原视频</span></label></span>
+              <span class="cl-k">原视频</span>
+              <span>第 <input type="number" id="clSrc" step="1" title="这个片段用原视频第几帧开始（片段在成片里的位置不变）"></span>
+              <span id="clSrcTo">– <span class="cl-ro" id="clSrcEnd"></span></span>
+              <span class="cl-tail cl-tail2">
+                <label class="cl-chk" title="原视频起点 = 成片开始帧（改速度时开头对上，结尾跟着速度变）"><input type="checkbox" id="clSyncA"><span>开始帧同步</span></label>
+                <label class="cl-chk" title="原视频终点 = 成片结束帧（改速度时结尾对上，开头跟着速度变）"><input type="checkbox" id="clSyncB"><span>结束帧同步</span></label></span>
+            </div>
+            <div class="cl-nudge">
+              <span class="cl-k">提前 / 延迟</span>
+              <input type="number" id="clShift" step="1" value="0" title="负数 = 提前，正数 = 延迟；回车生效">
+              <span class="sub">帧 · 负数提前、正数延迟，整段挪、长度不变</span>
+            </div>
           </div>
-          <div class="row tf-acts"><button type="button" class="ghostbtn" id="rtReset" data-icon="rotate-ccw" title="去掉所有片段，回到照原时间（画面上选中的片段的位置 / 重绘设置写回图层）">还原整个图层（照原时间）</button></div>
-        </details>
+          <div class="cl-sec">
+            <div class="sec-title">播放方式</div>
+            <div class="cl-line" id="clSpeedRow"><span class="cl-k">速度</span>
+              <div class="seg" id="clSpeedSeg"><button type="button" data-v="0.25">0.25×</button><button type="button" data-v="0.5">0.5×</button><button type="button" data-v="1">1×</button><button type="button" data-v="2">2×</button><button type="button" data-v="4">4×</button></div>
+              <input type="number" id="clSpeed" min="0.25" max="4" step="0.05" title="其它倍数（0.25–4）。改速度时开始帧不变，长度跟着变（勾了结束帧同步就是结尾不变）">
+            </div>
+            <div class="cl-line"><span class="cl-k" id="clRevK">倒放</span><input type="checkbox" id="clRev" title="这个片段从后往前放">
+              <span class="cl-k cl-k2">定格</span>
+              <input type="number" id="clHoldN" min="1" step="1" value="24" title="定格多少帧">
+              <span class="sub">帧</span>
+              <button type="button" class="icon-btn txt" id="clFreeze" data-icon="freeze" title="用画面上现在这一帧（播放头）做一个 N 帧的定格片段，插在播放头，后面往后挪">创建</button>
+            </div>
+            <p class="sub cl-note" id="clSlowNote">慢放是重复帧，画面会一卡一卡。</p>
+          </div>
+          <div class="cl-sec">
+            <div class="sec-title"><span id="clExtTitle"></span>
+              <details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">在这个片段前面或后面加几帧，原视频里没有这几帧，让模型按你写的描述把这个人画出来（比如走进画面、继续往前走）。0 = 不加，这几帧这个人不出现。只加到同一个图层别的片段之间的空档里。</div></details></div>
+            <div class="cl-ext"><span class="cl-k">往前加</span><input type="number" id="clPre" min="0" step="1" title="片段前面加几帧（0 = 不加）"><span class="sub">帧</span>
+              <input type="text" class="cl-ext-p" id="clPreP" maxlength="300" placeholder="这几帧他在做什么（英文），如 walks in from the left"></div>
+            <div class="cl-ext"><span class="cl-k">往后加</span><input type="number" id="clPost" min="0" step="1" title="片段后面加几帧（0 = 不加）"><span class="sub">帧</span>
+              <input type="text" class="cl-ext-p" id="clPostP" maxlength="300" placeholder="这几帧他在做什么（英文），如 keeps walking and leaves the frame"></div>
+            <div class="cl-map" id="clExtMap"></div>
+            <p class="sub cl-note">斜线 = AI 画的延伸。时间轴上片段两端也这样显示，能拖。</p>
+          </div>
+        </div>
+        <div class="cl-sec" id="clMaskSec" hidden>
+          <div class="sec-title"><span id="clMaskTitle"></span>
+            <details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">这个主体的主体扩绘区、主体局部保留各自从第几帧到第几帧生效。跟随图层时改整个图层的；单独设置的片段改它自己的那份。和拖时间轴上它们的色条两端一样。</div></details></div>
+          <div id="mrList"></div>
+        </div>
+        <div class="cl-reset"><button type="button" class="icon-btn txt" id="rtReset" data-icon="rotate-ccw" title="去掉所有片段，回到照原时间（画面上选中的片段的位置 / 重绘设置写回图层）">还原整个图层（照原时间）</button></div>
         <div class="mask-stats sub" id="rtNote"></div>
-      </div>
-      <div class="panel" id="mrPanel">
-        <h3 class="ph-row">蒙版帧范围</h3>
-        <div class="mr-list" id="mrList"></div>
-        <div class="mask-stats sub" id="mrNote"></div>
       </div>
       <div class="panel" id="tlPanel">
         <h3 class="ph-row">播放与选区 <span class="sub" id="tlInfo"></span></h3>

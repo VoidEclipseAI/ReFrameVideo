@@ -1,8 +1,9 @@
 // 视频 PS 前端 7h：图层片段（像剪映：一个图层的时间由几个片段组成）和复制图层。
-// 服务端 app/clips.py 同一套计算（clipFrame / clipsCombined / clipsRunout），改一边要改另一边（tests/refactor/test_clips.py 用 node 对比两边）。
-// 图层字段 clips = [{id, at, len, src, speed, ph, rev, row, tf?}]（没有 = 照原时间；[] = 整段不出现），clip_pad = 放完后重绘框外扩；部位跟父图层走。
+// 服务端 app/clips.py 同一套计算（clipFrame / clipsCombined / clipExtSpans），改一边要改另一边（tests/refactor/test_clips.py 用 node 对比两边）。
+// 图层字段 clips = [{id, at, len, src, speed, ph, rev, row, tf?, m?, pre?, post?, pre_p?, post_p?}]（没有 = 照原时间；[] = 整段不出现）；部位跟父图层走。
+// pre / post = AI 延伸：片段前面 / 后面加几帧（只延伸到空档），这几帧在片段第一帧 / 最后一帧放宽后的框里由 AI 画这个人（-2）。
 // 第 t 帧（at ≤ t < at + len）片段显示原视频第 src ± floor(ph + (t − at) × speed) 帧；speed 0 = 定格；片段可以重叠，row 小的盖在上面。
-// 两套时钟：本体第 t 帧取原视频第 timeMap(o)[t] 帧（-1 = 这一帧没有，-2 = 放完了）；原位置的洞照原时间（ghostFrames(o, true)）。
+// 两套时钟：本体第 t 帧取原视频第 timeMap(o)[t] 帧（-1 = 这一帧没有，-2 = AI 延伸）；原位置的洞照原时间（ghostFrames(o, true)）。
 // 片段的编辑（时间轴轨道、分割 / 定格 / 删除、选中片段的属性）在 07j-cliptrack.js。
 const RT_ABSENT = -1, RT_RUNOUT = -2;
 function clipFrame(c, t) {                                           // 片段 c 在第 t 帧显示原视频第几帧；不在片段里 = null
@@ -20,21 +21,29 @@ function clipInstFields(c) {                                         // 分身�
     out[k] = CLIP_RANGED.includes(k) ? v.map((x) => ({ ...x, start: x.start == null ? null : c.at + x.start, end: x.end == null ? null : c.at + x.end })) : v;
   return out;
 }
-function clipsRunout(cl, s, e, n) {                                  // 放完后接着画：[片段 id, 它最后一帧是原视频第几帧, 从第几帧起]；不接着画 = null
-  if (!cl || !cl.length) return null;
-  let last = cl[0];
-  for (const c of cl) { const a = c.at + c.len, b = last.at + last.len; if (a > b || (a === b && c.row < last.row)) last = c; }
-  const t1 = last.at + last.len;
-  if (!(t1 > 0 && t1 < n)) return null;
-  if ((last.rev ? s : e) !== (last.rev ? 0 : n - 1)) return null;
-  return [last.id, clipFrame(last, t1 - 1), t1];
+function clipExtSpans(cl, n) {                                       // AI 延伸实际占的帧（同服务端 clips.ext_spans）：[{cid, kind, a, b, src, text}]
+  const used = new Array(n).fill(false);
+  for (const c of cl) for (let t = Math.max(0, c.at); t < Math.min(n, c.at + c.len); t++) used[t] = true;
+  const out = [];
+  for (const kind of ["post", "pre"]) {
+    const order = [...cl].sort(kind === "post" ? (a, b) => (a.at + a.len) - (b.at + b.len) || a.row - b.row : (a, b) => b.at - a.at || a.row - b.row);
+    for (const c of order) {
+      const k = Math.round(c[kind] || 0);
+      if (!k) continue;
+      const step = kind === "post" ? 1 : -1, ts = [];
+      for (let t = kind === "post" ? c.at + c.len : c.at - 1; ts.length < k && t >= 0 && t < n && !used[t]; t += step) ts.push(t);
+      if (!ts.length) continue;
+      for (const t of ts) used[t] = true;
+      out.push({ cid: c.id, kind, a: Math.min(...ts), b: Math.max(...ts), src: kind === "post" ? clipFrame(c, c.at + c.len - 1) : c.src, text: c[kind + "_p"] || "" });
+    }
+  }
+  return out;
 }
-function clipsCombined(cl, s, e, n) {                                // 整个图层一张表：每帧取最上面那一行的片段
+function clipsCombined(cl, s, e, n) {                                // 整个图层一张表：每帧取最上面那一行的片段；AI 延伸的帧 = -2
   const m = new Array(n).fill(RT_ABSENT);
   for (const c of [...cl].sort((a, b) => b.row - a.row))
     for (let t = Math.max(0, c.at); t < Math.min(n, c.at + c.len); t++) m[t] = clipFrame(c, t);
-  const ro = clipsRunout(cl, s, e, n);
-  if (ro) for (let t = ro[2]; t < n; t++) if (m[t] === RT_ABSENT) m[t] = RT_RUNOUT;
+  for (const x of clipExtSpans(cl, n)) for (let t = x.a; t <= x.b; t++) if (m[t] === RT_ABSENT) m[t] = RT_RUNOUT;
   return m;
 }
 
@@ -71,12 +80,6 @@ function bodySpan(o) {                                               // 片段�
   let b = m.length - 1;
   while (m[b] < 0) b--;
   return [a, b];
-}
-function rtRunout(o) {                                               // 放完后接着画：从第几帧起；不接着画 = null
-  const r = rtRoot(o);
-  if (!r || r !== o || !r.clips || !S.d) return null;
-  const ro = clipsRunout(r.clips, r.start, r.end, S.d.n);
-  return ro ? ro[2] : null;
 }
 // ---------- 片段分身（第三期）：画面上每个片段各画一份（同服务端 regions._Layout 的 <图层 id>@<片段 id>） ----------
 // 分身 = 图层的浅拷贝：id <图层 id>@<片段 id>、_base（图层）、_clip（片段）、自己的变换（片段的 tf，没有 = 跟着图层的 tf）、dup（不留洞）。
@@ -157,30 +160,42 @@ const baseId = (id) => (id ? String(id).split("@")[0] : id);
 const isDup = (o) => !!(o && (o.dup || (o.parent_id && obj(o.parent_id)?.dup)));
 const canRetime = (o) => !!o && !o.parent_id && !o.shape && !o.motion && !o.prefill && !o.protect && !o.bgswap;
 
-// ---------- 「时间」面板：选中图层的片段列表 ----------
+// ---------- 「时间」面板（2026-12-06 用户看样张定的排法）：最上面「图层时间轴拆分」= 片段一块一块，块里一条迷你时间轴 ----------
+// 选中片段的「时间位置 / 播放方式 / AI 延伸」在 07j-cliptrack.js renderClipProps；选中主体的蒙版帧范围在 07i-timeside.js。
 function rtEdit(patch, label, o = selected()[0]) {
   if (!canRetime(o)) return;
-  commit([o], (x) => {
-    if ("clips" in patch) { if (patch.clips === null) delete x.clips; else x.clips = patch.clips; }
-    if ("clip_pad" in patch) { if (patch.clip_pad) x.clip_pad = patch.clip_pad; else delete x.clip_pad; }
-  }, label);
+  commit([o], (x) => { if ("clips" in patch) { if (patch.clips === null) delete x.clips; else x.clips = patch.clips; } }, label);
+}
+function clMiniBar(c, n, ext) {                                      // 迷你时间轴：色块 = 片段在整段视频里的位置，斜线 = AI 延伸，竖线 = 播放头
+  const pc = (f) => (n > 1 ? (f / (n - 1)) * 100 : 0);
+  const a = Math.max(0, c.at), b = Math.min(n - 1, c.at + c.len - 1);
+  const blk = a <= b ? `<i class="${c.speed === 0 ? "hold" : ""}" style="left:${pc(a)}%;width:${Math.max(pc(b) - pc(a), 1)}%"></i>` : "";
+  return blk + ext.map((x) => `<i class="ai" style="left:${pc(x.a)}%;width:${Math.max(pc(x.b) - pc(x.a), 1)}%"></i>`).join("");
+}
+function clTags(c) {                                                 // 片段块右边的小标签：速度 / 定格 / 倒放 / 单独设置
+  const t = [];
+  if (c.speed === 0) t.push(T("定格"));
+  else if (c.speed !== 1) t.push(`${+c.speed.toFixed(3)}×`);
+  if (c.rev && c.speed !== 0) t.push(T("倒放"));
+  if (c.pre || c.post) t.push("AI");
+  if (clipOwn(c)) t.push("✥");
+  return t.map((x) => `<span class="cl-tag">${esc(x)}</span>`).join("");
 }
 function renderTimePanel() {
   const os = S.d ? selected() : [], o = os.length === 1 ? os[0] : null, ok = canRetime(o);
-  $("#timePanel").hidden = !o;                                      // 「时间」组：选中一个图层时，视频分段下面才出现图层片段
+  $("#timePanel").hidden = !o;
   if (!S.d) { $("#timePanel").classList.add("disabled"); $("#rtNote").textContent = ""; return; }
   $("#timePanel").classList.toggle("disabled", !ok);
   $("#timeName").textContent = o ? o.name : "";
   const en = uiLanguage === "en";
-  if (document.activeElement !== $("#rtPad")) $("#rtPad").value = (ok && o.clip_pad) || 0;
-  const cl = ok && o.clips ? [...o.clips].sort((a, b) => a.row - b.row || a.at - b.at) : null;
-  $("#rtClips").innerHTML = !cl ? "" : cl.map((c, k) => {
-    const last = clipFrame(c, c.at + c.len - 1);
-    const kind = c.speed === 0 ? T("定格") : `${c.speed}×${c.rev ? " " + T("倒放") : ""}`;
-    const src = c.speed === 0 ? `${c.src}` : `${c.src}–${last}`;
-    return `<div class="rt-seg${S.clipSel && S.clipSel.oid === o.id && S.clipSel.cid === c.id ? " on" : ""}" data-cid="${esc(c.id)}" title="${T("点一下选中这个片段")}"><span>${en ? `Clip ${k + 1}: frames ${c.at}–${c.at + c.len - 1}` : `片段 ${k + 1}：第 ${c.at}–${c.at + c.len - 1} 帧`}</span>` +
-      `<span>${en ? `source ${src}` : `原视频 ${src}`} · ${kind}${c.row ? (en ? ` · row ${c.row + 1}` : ` · 第 ${c.row + 1} 行`) : ""}${c.tf ? (en ? " · own position" : " · 自己的位置") : ""}</span></div>`;
-  }).join("");
+  $("#clListSec").hidden = !ok;
+  const L = ok ? clList(o) : [], sel = ok ? clPanelClip(o) : null, n = S.d.n, ext = ok ? clipExtSpans(L, n) : [];
+  $("#clCount").textContent = !ok ? "" : en ? `${L.length} clip${L.length > 1 ? "s" : ""}` : `${L.length} 段`;
+  const pc = (f) => (n > 1 ? (f / (n - 1)) * 100 : 0);
+  $("#rtClips").innerHTML = L.map((c, k) =>
+    `<div class="cl-blk${sel && sel.id === c.id ? " on" : ""}" data-cid="${esc(c.id)}" title="${T("点一下选中这个片段")}">` +
+    `<b>${en ? `Clip ${k + 1}` : `片段 ${k + 1}`}</b><div class="cl-mini">${clMiniBar(c, n, ext.filter((x) => x.cid === c.id))}<em style="left:${pc(S.fi ?? S.i)}%"></em></div>` +
+    `<span class="cl-fr">${c.at}–${c.at + c.len - 1} ${clTags(c)}</span></div>`).join("");
   $("#rtReset").disabled = !(ok && o.clips);
   let note = "";
   if (!o) note = T("选中一个图层");
@@ -188,15 +203,20 @@ function renderTimePanel() {
   else if (!o.clips) note = T("照原时间（一个片段）。在时间轴上拖片段 = 挪时间，拖两端 = 截取，Ctrl+B = 在播放头分割");
   else if (!o.clips.length) note = T("片段都删了：这个图层整段都不出现，原位置照旧是空区");
   else {
-    const sp = bodySpan(o), ro = rtRunout(o);
+    const sp = bodySpan(o);
     note = sp ? (en ? `Shows on frames ${sp[0]}–${sp[1]}` : `出现在第 ${sp[0]}–${sp[1]} 帧`) : T("整段都不出现");
-    if (ro !== null) note += en ? `; runs out at frame ${ro}, then keeps moving inside its last-frame box (redrawn)` : `；第 ${ro} 帧起放完了，之后在最后一帧的框里接着画`;
-    if (o.clips.some((c) => c.speed > 0 && c.speed < 1)) note += en ? ". Slow motion repeats frames, so it looks choppy" : "。慢放是重复帧，画面会一卡一卡";
+    if (ext.length) note += en ? `; ${ext.reduce((a, x) => a + x.b - x.a + 1, 0)} frames are drawn by AI (extension)` : `；其中 ${ext.reduce((a, x) => a + x.b - x.a + 1, 0)} 帧由 AI 延伸画出来`;
   }
   $("#rtNote").textContent = note;
   if (typeof renderClipProps === "function") renderClipProps(ok ? o : null);   // 选中片段的属性（07j-cliptrack.js）
 }
-$("#rtPad").onchange = () => rtEdit({ clip_pad: Math.max(0, Math.min(2000, Math.round(+$("#rtPad").value || 0))) }, T("片段：放完后重绘框外扩"));
+$("#rtClips").addEventListener("click", (e) => {                     // 点一块 = 选中这个片段
+  const row = e.target.closest("[data-cid]"), o = selected()[0];
+  if (!row || !o) return;
+  S.clipSel = { oid: o.id, cid: row.dataset.cid };
+  S.clipFocus = "clip";
+  renderLayers(); draw();
+});
 $("#rtReset").onclick = () => {                                      // 去掉所有片段：画面上选中的片段（没有 = 第一个）的位置 / 重绘设置写回图层
   const o = selected()[0];
   if (!o || !o.clips) return;

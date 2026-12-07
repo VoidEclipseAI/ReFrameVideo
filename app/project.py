@@ -485,8 +485,6 @@ class Project:
                     print(f"「{o.get('name')}」的旧调速转成片段失败（{e}），先照原时间；原来的设置存在 retime_bak".encode("utf-8", "replace").decode("utf-8"))
                 if o["clips"] is None:
                     o.pop("clips")
-                if rt.get("pad"):
-                    o["clip_pad"] = int(rt["pad"])
                 changed = True
         for parent in self.data["objects"]:
             for part in parent.get("parts", []):
@@ -501,6 +499,22 @@ class Project:
                         it.pop(k, None)
                 it["img_opts_v"] = 2
                 changed = True
+        if self.data.get("clip_ext_v", 0) < 1:           # 2026-12-06：自动的「放完后接着画」→ 最后那个片段的「往后加」（AI 延伸，到视频结束）；clip_pad 去掉
+            n = int(self.data["n"])
+            bak = self.root / "project.json.pre-ext.bak"   # 有要改的才留一份原来的 project.json（要退回旧版代码时用）
+            if any(o.get("clip_pad") or o.get("clips") for o in self.data["objects"]) and not bak.exists() and (self.root / "project.json").exists():
+                shutil.copy2(self.root / "project.json", bak)
+            for o in self.data["objects"]:
+                o.pop("clip_pad", None)
+                if not o.get("clips") or o.get("parent_id"):
+                    continue
+                ro = CL.old_runout(o["clips"], int(o["start"]), int(o["end"]), n)
+                if ro:
+                    for c in o["clips"]:
+                        if c["id"] == ro[0]:
+                            c["post"] = n - ro[1]
+            self.data["clip_ext_v"] = 1
+            changed = True
         if any(o.get("parts") for o in self.data["objects"]) and not self.data.get("parts_pixels"):
             self.data["parts_pixels"] = True
             self.data["rev"] = uuid.uuid4().hex[:6]
@@ -693,7 +707,6 @@ class Project:
             if not r:
                 continue
             o = copy.deepcopy(o)
-            o.pop("clip_pad", None)
             if o.pop("clips", None) is not None:           # 片段是按整段帧号算的，切出来以后对不上：不带过去
                 log(f"「{o['name']}」的片段没带过来（切出选区后帧号变了），新项目里是照原时间，需要的话重新切")
             o["version"] = "v0"

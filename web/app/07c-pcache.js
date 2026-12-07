@@ -14,7 +14,7 @@ function pcSig() {                                      // 影响画面的一切
     [fr.x, fr.y, fr.w, fr.h, fr.crop ? [fr.crop.t, fr.crop.b] : 0], S.d.bg_clips || 0,
     objs().map((o) => [o.id, o.version, o.visible, o.opacity ?? 1, o.grow ?? 0, o.alpha || "", o.edge || "",
       o.start, o.end, o.z ?? 0, o.mask, [o.tf.x, o.tf.y, o.tf.sx, o.tf.sy, o.tf.rot],
-      o.medits || 0, o.ext_masks || o.box_ext || 0, o.hole_rect || 0, o.box_redraw || 0, o.edge_fill || 0, o.off || 0, cleanKey(o), o.hole_dilate || 0, o.hole_t || 0, o.protect || 0, o.ring_redraw || 0, o.keep_masks || 0, o.clips || 0, o.clip_pad || 0, o.dup || 0]),
+      o.medits || 0, o.ext_masks || o.box_ext || 0, o.hole_rect || 0, o.box_redraw || 0, o.edge_fill || 0, o.off || 0, cleanKey(o), o.hole_dilate || 0, o.hole_t || 0, o.protect || 0, o.ring_redraw || 0, o.keep_masks || 0, o.clips || 0, o.dup || 0]),
   ]);
 }
 const pcRange = () => ({ from: Math.max(0, Math.min(S.start, S.end)), to: Math.min(S.d.n - 1, Math.max(S.start, S.end)) });

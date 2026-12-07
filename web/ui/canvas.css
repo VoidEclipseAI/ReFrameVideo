@@ -380,3 +380,7 @@ body.img-cmp #imgBox { cursor: col-resize; }
 #objBars .cbar .ch[data-e="start"] { left: 0; border-radius: var(--radius-xs) 0 0 var(--radius-xs); }
 #objBars .cbar .ch[data-e="end"] { right: 0; border-radius: 0 var(--radius-xs) var(--radius-xs) 0; }
 #objBars .cbar .clip:hover .ch, #objBars .cbar .clip.csel .ch { opacity: 1; }
+
+/* 片段的 AI 延伸（2026-12-06）：片段前后的斜线块（图层颜色），拖动改加几帧 */
+#objBars .cext { position: absolute; border-radius: var(--radius-xs); cursor: ew-resize; opacity: .9;
+  background: repeating-linear-gradient(135deg, var(--c) 0 3px, transparent 3px 7px); box-shadow: inset 0 0 0 1px var(--c); }
