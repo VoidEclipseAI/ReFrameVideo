@@ -20,7 +20,8 @@
 - pre / post：AI 延伸（2026-12-06 用户定，代替以前自动的「放完后接着画」）：在片段前面 / 后面加几帧（输出帧数，没有 = 0 = 不加，
   这几帧这个人不出现），pre_p / post_p 是这几帧他在做什么（英文，写进 H3 提示词；空 = 接着动）。
   加出来的帧只延伸到同一个图层别的片段之间的空档（不会同时出现两个这个人；往后加先占，往前加占剩下的）、不超出视频。
-  这几帧在片段第一帧（往前加）/ 最后一帧（往后加）的外接框（左右各放宽一倍宽、上下各放宽 EXT_PAD_Y，跟着这个片段的变换）里当空区，
+  这几帧在片段第一帧（往前加）/ 最后一帧（往后加）的外接框（左右各放宽 ext_w 倍宽（没有 = EXT_PAD_X）、上下各放宽 EXT_PAD_Y，跟着这个片段的变换）里当空区，
+  ext_w（2026-12-08 用户定「框左右放宽 ×」，每个片段一个，往前 / 往后共用，0–3）：原地改表演用小的（0.1 只罩住这个人），要走一段用大的。
   提示词里写成这个主体（ext_spans、regions._Layout.exts、repair_prompt.ext_holes）。
 
 两套时钟（和以前的调速一样）：
@@ -39,7 +40,9 @@ import uuid
 SPEED_MIN, SPEED_MAX = 0.25, 4.0
 ABSENT, RUNOUT = -1, -2                                # RUNOUT = 这一帧是 AI 延伸（combined 里用）
 EXT_SUFFIX = {"pre": "#往前加", "post": "#往后加"}       # 补瑕疵分块里 AI 延伸那一块的键：<片段分身 id>#往前加 / #往后加
-EXT_PAD_Y = 0.15                                       # AI 延伸框上下各放宽外接框高度的几成（左右各放宽一倍宽）
+EXT_PAD_X = 1.0                                        # AI 延伸框左右各放宽外接框宽度的几倍，片段没写 ext_w 时用（人能在框里走一段）
+EXT_W_MAX = 3.0
+EXT_PAD_Y = 0.15                                       # AI 延伸框上下各放宽外接框高度的几成
 EXT_TEXT_MAX = 300
 INST = "@"                                             # 片段分身的 id：<图层 id>@<片段 id>
 MAX_CLIPS, MAX_ROWS = 200, 32
@@ -167,6 +170,15 @@ def clean(clips, n, s, e):
             t = (t or "").strip()[:EXT_TEXT_MAX]
             if v and t:
                 d[k + "_p"] = t
+        if c.get("ext_w") is not None:                  # 框左右放宽 ×（没有 = EXT_PAD_X）
+            try:
+                w = float(c["ext_w"])
+            except (TypeError, ValueError):
+                raise ValueError("片段的框左右放宽要是数字")
+            if not (math.isfinite(w) and 0 <= w <= EXT_W_MAX):
+                raise ValueError(f"片段的框左右放宽要在 0–{EXT_W_MAX:g} 倍之间")
+            if round(w, 3) != EXT_PAD_X:
+                d["ext_w"] = round(w, 3)
         tf = _clean_tf(c.get("tf"))
         if tf is not None:
             d["tf"] = tf
@@ -181,7 +193,7 @@ def clean(clips, n, s, e):
     out.sort(key=lambda c: (c["row"], c["at"]))
     if len(out) == 1:
         c = out[0]
-        if is_identity_timing(c, s, e) and not any(k in c for k in ("tf", "m", "pre", "post")):
+        if is_identity_timing(c, s, e) and not any(k in c for k in ("tf", "m", "pre", "post")):   # ext_w 只跟着 pre / post 才有用
             return None
     return out
 
@@ -236,7 +248,8 @@ def ext_spans(clips, n):
             for t in ts:
                 used[t] = True
             out.append(dict(cid=c["id"], kind=kind, a=min(ts), b=max(ts),
-                            src=last_frame(c) if kind == "post" else c["src"], text=c.get(kind + "_p") or ""))
+                            src=last_frame(c) if kind == "post" else c["src"], text=c.get(kind + "_p") or "",
+                            pad=float(c.get("ext_w", EXT_PAD_X))))
     return out
 
 
@@ -309,7 +322,7 @@ def clean_bg(clips, n):
         return None
     if not isinstance(clips, list):
         raise ValueError("片段格式不对")
-    clips = [{k: v for k, v in c.items() if k not in ("tf", "m", "pre", "post", "pre_p", "post_p")} if isinstance(c, dict) else c for c in clips]
+    clips = [{k: v for k, v in c.items() if k not in ("tf", "m", "pre", "post", "pre_p", "post_p", "ext_w")} if isinstance(c, dict) else c for c in clips]
     out = clean(clips, n, 0, n - 1)
     if not out:
         return out

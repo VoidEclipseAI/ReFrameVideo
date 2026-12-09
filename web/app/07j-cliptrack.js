@@ -114,6 +114,8 @@ function clLabel(c) {
 }
 
 // ---------- 轨道 ----------
+const clR = (b) => Math.min(100, fx(b + 1));                       // 片段 / 延伸块的右边画到下一帧开头：第 a–b 帧占 [a, b+1)，接着的块正好接上（同吸附的「到第 at+len 帧之前结束」）
+const clPos = (a, b) => ({ left: fx(a), width: Math.max(clR(b) - fx(a), 0.5) });
 function clipBar(o) {
   const list = clList(o), rows = clRows(o), sel = clSel(o), en = uiLanguage === "en";
   const h = rows * CL_ROW_H + (rows - 1) * CL_ROW_GAP, sp = bodySpan(o);
@@ -123,13 +125,14 @@ function clipBar(o) {
     const top = c.row * (CL_ROW_H + CL_ROW_GAP), lab = clLabel(c);
     const tip = en ? `${o.name}: frames ${c.at}–${c.at + c.len - 1}, source ${c.src}${c.speed ? "–" + clLast(c) : ""}${lab ? " · " + lab : ""}. Drag to move (up / down = row), drag the ends to trim, Ctrl+B splits at the playhead`
       : `${o.name}：第 ${c.at}–${c.at + c.len - 1} 帧，原视频 ${c.src}${c.speed ? "–" + clLast(c) : ""}${lab ? " · " + lab : ""}。拖动 = 挪时间（上下拖换行），拖两端 = 截取，Ctrl+B 在播放头分割`;
-    return `<div class="seg clip${c.speed === 0 ? " hold" : ""}${sel && sel.id === c.id ? " csel" : ""}" data-cid="${esc(c.id)}" style="left:${fx(a)}%;width:${Math.max(fx(b) - fx(a), 0.5)}%;top:${top}px;height:${CL_ROW_H}px;background:${o.color}" title="${esc(tip)}">` +
+    return `<div class="seg clip${c.speed === 0 ? " hold" : ""}${sel && sel.id === c.id ? " csel" : ""}" data-cid="${esc(c.id)}" style="left:${fx(a)}%;width:${clPos(a, b).width}%;top:${top}px;height:${CL_ROW_H}px;background:${o.color}" title="${esc(tip)}">` +
       `<span class="bar-nm">${esc(o.name)}${lab ? ` · ${esc(lab)}` : ""}${clipOwn(c) ? " ✥" : ""}</span><i class="ch" data-e="start"></i><i class="ch" data-e="end"></i></div>`;
   }).join("");
   const exts = clIsBg(o) ? "" : clipExtSpans(list, S.d.n).map((x) => {   // AI 延伸：片段前后的斜线块，拖 = 改往前 / 往后加几帧
     const c = list.find((y) => y.id === x.cid), top = c.row * (CL_ROW_H + CL_ROW_GAP);
     const tip = en ? `AI extension (${x.kind === "pre" ? "before" : "after"}): frames ${x.a}–${x.b}. Drag to change how many frames` : `AI 延伸（${x.kind === "pre" ? "往前加" : "往后加"}）：第 ${x.a}–${x.b} 帧。拖动改加几帧`;
-    return `<div class="cext ${x.kind}" data-cid="${esc(x.cid)}" data-kind="${x.kind}" style="left:${fx(x.a)}%;width:${Math.max(fx(x.b) - fx(x.a), 0.5)}%;top:${top}px;height:${CL_ROW_H}px;--c:${o.color}" title="${esc(tip)}"></div>`;
+    const on = sel && sel.id === x.cid && S.clipSel.ext === x.kind;
+    return `<div class="cext ${x.kind}${on ? " csel" : ""}" data-cid="${esc(x.cid)}" data-kind="${x.kind}" style="left:${fx(x.a)}%;width:${clPos(x.a, x.b).width}%;top:${top}px;height:${CL_ROW_H}px;--c:${o.color}" title="${esc(tip)}"></div>`;
   }).join("");
   const tip = sp ? (en ? `${o.name}: frames ${sp[0]}–${sp[1]}` : `${o.name}：第 ${sp[0]}–${sp[1]} 帧`) : o.name;
   return `<div class="bar cbar${clIsBg(o) ? " bgbar" : ""} ${S.sel.has(o.id) ? "sel" : ""}" data-oid="${o.id}" style="height:${h}px" title="${esc(tip)}">${exts}${blocks}</div>`;
@@ -154,7 +157,7 @@ $("#objBars").addEventListener("mousedown", (e) => {
   const df = (ev) => Math.round((ev.clientX - x0) / r.width * (n - 1));
   const show = (c) => {
     const a = Math.max(0, c.at), b = Math.min(n - 1, c.at + c.len - 1);
-    blk.style.left = fx(a) + "%"; blk.style.width = Math.max(fx(b) - fx(a), 0.5) + "%";
+    blk.style.left = fx(a) + "%"; blk.style.width = clPos(a, b).width + "%";
     blk.style.top = c.row * (CL_ROW_H + CL_ROW_GAP) + "px";
   };
   const say = (c) => setLog(uiLanguage === "en" ? `${o.name}: frames ${c.at}–${c.at + c.len - 1}, source ${c.src}–${clLast(c)}`
@@ -201,7 +204,7 @@ $("#objBars").addEventListener("mousedown", (e) => {                  // 拖 AI 
   const c0 = clList(o).find((c) => c.id === el.dataset.cid), kind = el.dataset.kind;
   if (!c0) return;
   if (!S.sel.has(o.id) || S.sel.size > 1) select(o.id);
-  S.clipSel = { oid: o.id, cid: c0.id }; S.clipFocus = "clip";
+  S.clipSel = { oid: o.id, cid: c0.id, ext: kind }; S.clipFocus = "clip";   // 点斜线块 = 选中这段 AI 延伸（界面上当单独一段）
   const r = el.parentNode.getBoundingClientRect(), n = S.d.n, x0 = e.clientX;
   let moved = false, k = c0[kind] || 0;
   const move = (ev) => {
@@ -210,12 +213,12 @@ $("#objBars").addEventListener("mousedown", (e) => {                  // 拖 AI 
     const f = Math.round((ev.clientX - r.left) / r.width * (n - 1));
     k = Math.max(0, Math.min(4 * n, kind === "post" ? f - (c0.at + c0.len) + 1 : c0.at - f));
     const a = kind === "post" ? c0.at + c0.len : c0.at - k, b = kind === "post" ? c0.at + c0.len + k - 1 : c0.at - 1;
-    el.style.left = fx(Math.max(0, a)) + "%"; el.style.width = Math.max(fx(Math.min(n - 1, b)) - fx(Math.max(0, a)), 0.5) + "%";
+    el.style.left = fx(Math.max(0, a)) + "%"; el.style.width = clPos(Math.max(0, a), Math.min(n - 1, b)).width + "%";
     setLog(uiLanguage === "en" ? `${o.name}: AI extension ${kind === "pre" ? "before" : "after"} ${k} frames` : `${o.name}：${kind === "pre" ? "往前加" : "往后加"} ${k} 帧`);
   };
   const up = () => {
     removeEventListener("mousemove", move); removeEventListener("mouseup", up);
-    if (!moved) { renderLayers(); return draw(); }
+    if (!moved) { renderLayers(); draw(); return clFocusDesc(kind); }   // 只是点了一下：直接去写描述
     clDragged = true; setTimeout(() => { clDragged = false; }, 0);
     const nc = { ...c0 };
     if (k) nc[kind] = k; else { delete nc[kind]; delete nc[kind + "_p"]; }
@@ -246,56 +249,147 @@ function showSnap(t) {                                               // 吸到�
   SNAP_LINE.style.left = `calc(var(--tlhead) + (100% - var(--tlhead)) * ${Math.min(1, Math.max(0, t / Math.max(S.d.n - 1, 1)))})`;
 }
 
-// ---------- 右键片段：分割 / 定格 / 复制 / 倒放 / 速度 / 删除（都能撤销，和「时间」面板同一套） ----------
-$("#objBars").addEventListener("contextmenu", (e) => {
-  const el = e.target.closest(".clip"), bar = el && el.closest(".bar"), o = bar && clOwner(bar.dataset.oid);
-  if (!el || !o || !S.d || e.target.closest(".mk, .rtcut")) return;    // ◆ 有自己的右键菜单（07g-motion.js）
-  e.preventDefault();
-  const c = clList(o).find((x) => x.id === el.dataset.cid);
-  if (!c) return;
-  const bg = clIsBg(o);                                              // 背景：没有复制 / 单独设置（单行、没有自己的位置）
-  if (!bg && (!S.sel.has(o.id) || S.sel.size > 1)) select(o.id);
-  S.clipSel = { oid: o.id, cid: c.id }; S.clipFocus = "clip";
-  renderLayers();
-  const t = S.fi ?? S.i, en = uiLanguage === "en", hold = c.speed === 0, on = t >= c.at && t < c.at + c.len;
-  const it = (act, label, extra = "") => `<div data-act="${act}"${extra}>${label}</div>`;
-  const m = $("#layerMenu");
-  m.innerHTML = `<div class="note">${esc(o.name)} · ${en ? `frames ${c.at}–${c.at + c.len - 1}` : `第 ${c.at}–${c.at + c.len - 1} 帧`}</div>` +
-    (t > c.at && t < c.at + c.len ? it("split", T("在播放头分割（Ctrl+B）")) : `<div class="note">${T("播放头不在这个片段中间：不能分割")}</div>`) +
-    (!hold && on ? it("freeze", uiLanguage === "en" ? `Freeze at the playhead (${clHoldN()} frames)` : `在播放头定格 ${clHoldN()} 帧`) : "") +
-    (bg ? "" : it("dup", T("复制片段"))) +
-    (hold ? "" : `<div class="sep"></div>` + it("rev", (c.rev ? "✓ " : "") + T("倒放")) +
-      [0.5, 1, 2].map((v) => it("speed", (c.speed === v ? "✓ " : "") + `${v}×`, ` data-v="${v}"`)).join("")) +
-    (clMergeNext(o, c) ? it("merge", T("接回下一段")) : "") +
-    (bg ? "" : `<div class="sep"></div>` + (clipOwn(c) ? it("follow", T("恢复跟随图层")) : it("own", T("单独设置（只改这个片段的位置 / 重绘范围）")))) +
-    `<div class="sep"></div>` + it("reset", bg ? T("还原背景（照原时间）") : T("还原整个图层（照原时间）")) + it("del", T("删除片段（Delete）"), ' class="danger"');
-  m.hidden = false;
-  m.style.left = Math.min(e.clientX, innerWidth - 230) + "px";
-  m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + "px";
-  m.onclick = (ev) => {
-    const a = ev.target.closest("[data-act]");
-    if (!a) return;
-    m.hidden = true;
-    const act = a.dataset.act;
-    if (act === "split") return clSplit(o);
-    if (act === "freeze") return clFreeze(o);
-    if (act === "del") return clDelete(o);
-    if (act === "own" || act === "follow") return clSetOwn(o, c, act === "own");
-    if (act === "reset") return clToLayer(o, c, T("片段：照原时间"));   // 去掉所有片段，这个片段的位置 / 重绘设置写回图层
-    if (act === "merge") return clMerge(o, c);
-    if (act === "dup") return clDup(o, c);
-    if (act === "rev") return clSave(o, clReplace(o, clFitLen(o, { ...c, rev: !c.rev, src: clLast(c), ph: 0 })), T("片段：倒放"), c.id);
-    if (act === "speed") {                                           // 同「时间」面板的速度：开始帧不变，长度跟着变
-      const sp = +a.dataset.v;
-      if (sp === c.speed) return;
-      return clSave(o, clReplace(o, clFitLen(o, { ...c, speed: sp, ph: 0, len: Math.max(1, Math.round(c.len * c.speed / sp)) })), T("片段：速度"), c.id);
+// ---------- 时间轴上面的工具栏（2026-12-08 用户定：时间轴不用右键，片段的常用操作都在这里） ----------
+// 改的那一段：点过的背景片段；否则 = 选中图层在右栏「时间」面板上的那一段（点过的片段 / 播放头上的片段）
+function tpTarget() {
+  if (!S.d) return null;
+  if (S.clipFocus === "clip" && S.clipSel && S.clipSel.oid === "bg") {
+    const o = bgOwner(), c = clSel(o);
+    return c ? { o, c, ext: null } : null;
+  }
+  const os = selected();
+  if (os.length !== 1 || !canRetime(os[0])) return null;
+  const it = clPanelItem(os[0]);
+  return it ? { o: os[0], ...it } : null;
+}
+const TP_SPEEDS = [0.25, 0.5, 1, 2, 4], TP_HOLDS = [12, 24, 48];
+const tpFmt = (v) => `${Math.round(v * 1000) / 1000}×`;
+function renderTransport() {
+  const g = tpTarget(), c = g && g.c, t = S.fi ?? S.i, en = uiLanguage === "en";
+  const hold = !!c && c.speed === 0, edit = !!c && !g.ext;
+  const at = edit && (t >= c.at && t < c.at + c.len ? c : clAtPlayhead(g.o, t));   // 分割 / 定格 / AI 填补：播放头不在点过的片段里 = 播放头上的那个（同 clSplit / clFreeze）
+  const mid = !!at && t > at.at && t < at.at + at.len;
+  const tg = c ? `<span>${esc(clIsBg(g.o) ? T("背景") : g.o.name)}</span> · <span>${clItemName(clItems(g.o).findIndex((x) => x.c.id === c.id && x.ext === g.ext), g.ext)}</span>` : "";   // 名字单独一段（图层名不翻译）
+  if ($("#tpTarget").dataset.h !== tg) { $("#tpTarget").dataset.h = tg; $("#tpTarget").innerHTML = tg; }   // 播放时每帧都会调：没变就不重写
+  $("#splitBtn").disabled = !mid;
+  $("#tpMerge").disabled = !edit || !clMergeNext(g.o, c);
+  $("#tpSpeed").disabled = !edit || hold;
+  $("#tpSpeedV").textContent = edit && !hold ? tpFmt(c.speed) : en ? "Speed" : "变速";
+  $("#tpFreeze").disabled = !at || at.speed === 0;
+  $("#tpFreezeV").textContent = en ? `Freeze ${clHoldN()} frames` : `定格 ${clHoldN()} 帧`;
+  $("#tpRev").disabled = !edit || hold;
+  $("#tpRev").classList.toggle("on", edit && !!c.rev);
+  $("#tpRev").setAttribute("aria-pressed", String(edit && !!c.rev));
+  $("#tpFill").disabled = !edit || clIsBg(g.o);
+  $("#tpReset").disabled = !g || !(clIsBg(g.o) ? S.d.bg_clips : g.o.clips);
+  const ai = !!(g && g.ext);                                            // 选中的是 AI 延伸：中间换成描述框（12-09 用户定：只有点 AI 延伸才显示）
+  $("#tpPrompt").hidden = !ai;
+  ["#tpSpeed", "#tpFreeze", "#tpFreezeN", "#tpRev", "#tpFill"].forEach((id) => { $(id).style.display = ai ? "none" : ""; });
+  if (ai && document.activeElement !== $("#tpPrompt")) $("#tpPrompt").value = c[g.ext + "_p"] || "";
+  $("#tpZones").classList.toggle("on", !!S.zones);
+  $("#tpAlpha").classList.toggle("on", !!S.maskView);
+}
+function tpEdit(fn, label) {                                          // 改工具栏上的那一段（背景片段也走这里）
+  const g = tpTarget();
+  if (!g) return;
+  const nc = fn(g.c, g.o);
+  if (nc) clSave(g.o, clReplace(g.o, nc), label, nc.id);
+}
+function tpSpeed(sp) {                                                // 同右栏「速度」：开始帧不变、长度跟着变；勾了结束帧同步 = 结尾不变
+  tpEdit((c, o) => {
+    sp = Math.round(Math.min(4, Math.max(0.25, +sp || 1)) * 1000) / 1000;
+    if (!c.speed || sp === c.speed) return null;
+    const len = Math.max(1, Math.round(c.len * c.speed / sp));
+    if (clSyncOn(c, "b") && (c.speed !== 1 || c.rev)) {
+      const end = c.at + c.len - 1, last = clLast(c), u = Math.floor((len - 1) * sp + 1e-6);
+      return clOk(o, { ...c, speed: sp, ph: 0, at: end - len + 1, len, src: c.rev ? last + u : last - u });
     }
+    return clFitLen(o, { ...c, speed: sp, ph: 0, len });
+  }, T("片段：速度"));
+}
+function tpMenu(btn, html, onPick) {                                  // 工具栏的下拉：档位 + 最后一行自己填（回车生效）
+  const m = $("#layerMenu"), r = btn.getBoundingClientRect();
+  m.innerHTML = html;
+  m.hidden = false;
+  m.style.left = Math.min(r.left, innerWidth - 180) + "px";
+  m.style.top = Math.max(8, r.top - m.offsetHeight - 4) + "px";      // 工具栏在画面下面：往上弹
+  const inp = m.querySelector("input");
+  m.onclick = (ev) => { const a = ev.target.closest("[data-v]"); if (a) { m.hidden = true; onPick(+a.dataset.v); } };
+  if (inp) {
+    inp.addEventListener("keydown", (e) => {
+      e.stopPropagation();                                            // 别让数字键 / 空格触发快捷键
+      if (e.key === "Enter") { const v = +inp.value; if (Number.isFinite(v) && v > 0) { m.hidden = true; onPick(v); } }
+      if (e.key === "Escape") m.hidden = true;
+    });
+    inp.focus(); inp.select();
+  }
+}
+const tpRow = (v, label, on) => `<div data-v="${v}">${on ? "✓ " : ""}${label}</div>`;
+$("#tpSpeed").onclick = (e) => {
+  const g = tpTarget(), c = g && g.c;
+  if (!c || g.ext || !c.speed) return;
+  const custom = !TP_SPEEDS.includes(c.speed);
+  tpMenu(e.currentTarget, TP_SPEEDS.map((v) => tpRow(v, tpFmt(v), v === c.speed)).join("") +
+    `<div class="sep"></div><label class="tp-inp">${T("自定义")} <input type="number" min="0.25" max="4" step="0.05" value="${custom ? c.speed : ""}" placeholder="1.5">×</label>`, tpSpeed);
+};
+$("#tpFreezeN").onclick = (e) => {
+  const n = clHoldN(), custom = !TP_HOLDS.includes(n);
+  tpMenu(e.currentTarget, TP_HOLDS.map((v) => tpRow(v, uiLanguage === "en" ? `${v} frames` : `${v} 帧`, v === n)).join("") +
+    `<div class="sep"></div><label class="tp-inp">${T("自定义")} <input type="number" min="1" step="1" value="${custom ? n : ""}" placeholder="36">${uiLanguage === "en" ? "frames" : "帧"}</label>`,
+  (v) => { $("#clHoldN").value = Math.max(1, Math.round(v)); renderTransport(); });   // 和右栏「定格 N 帧」同一个数
+};
+$("#tpFreeze").onclick = () => { const g = tpTarget(); if (g && !g.ext) clFreeze(g.o); };
+$("#tpRev").onclick = () => tpEdit((c, o) => clFitLen(o, { ...c, rev: !c.rev, src: clLast(c), ph: 0 }), T("片段：倒放"));
+$("#tpMerge").onclick = () => { const g = tpTarget(); if (g && !g.ext) clMerge(g.o, g.c); };
+$("#tpFill").onclick = (e) => {                                        // 选向前 / 向后填补
+  const g = tpTarget();
+  if (!g || g.ext || clIsBg(g.o)) return;
+  const en = uiLanguage === "en", row = (v, kind, label) => {
+    const k = clFillRoom(g.o, g.c, kind);
+    return k > 0 ? `<div data-v="${v}">${label} · ${en ? `${k} frames` : `${k} 帧`}${g.c[kind] ? " ✓" : ""}</div>` : `<div class="note">${label} · ${T("没有空档")}</div>`;
   };
+  tpMenu(e.currentTarget, row(0, "pre", T("向前填补")) + row(1, "post", T("向后填补")), (v) => clFill(g.o, g.c, v ? "post" : "pre"));
+};
+$("#tpReset").onclick = () => {                                       // 复原：去掉所有片段，图层回到原来的时间（同右栏「还原整个图层」）
+  const g = tpTarget();
+  if (!g) return;
+  if (clIsBg(g.o)) return bgSet(null, T("背景：复原"));
+  $("#rtReset").click();
+};
+// 描述框在打字时记住是哪一段：失焦（change）时选中的可能已经换成别人（点了另一个斜线块 / 片段），不能再按当前选中的存
+let tpPromptFor = null;
+const tpPromptClip = () => {
+  const f = tpPromptFor, o = f && obj(f.oid), c = o && clList(o).find((x) => x.id === f.cid);
+  return c ? { o, c, kind: f.kind } : null;
+};
+$("#tpPrompt").addEventListener("focus", () => {
+  const g = tpTarget();
+  tpPromptFor = g && g.ext ? { oid: g.o.id, cid: g.c.id, kind: g.ext } : null;
 });
+$("#tpPrompt").addEventListener("keydown", (e) => {
+  e.stopPropagation();                                                // 打字不触发快捷键
+  if (e.key === "Enter") e.target.blur();
+  if (e.key === "Escape") { const p = tpPromptClip(); e.target.value = (p && p.c[p.kind + "_p"]) || ""; e.target.blur(); }
+});
+$("#tpPrompt").onchange = () => {                                     // 存描述（同右栏「往前加 / 往后加」后面的描述框）
+  const p = tpPromptClip();
+  if (!p) return;
+  const { o, c, kind } = p, txt = $("#tpPrompt").value.trim().slice(0, 300);
+  if (txt === (c[kind + "_p"] || "")) return;
+  const nc = { ...c };
+  if (txt) nc[kind + "_p"] = txt; else delete nc[kind + "_p"];
+  const keep = !S.clipSel || (S.clipSel.oid === o.id && S.clipSel.cid === c.id);   // 失焦是因为点了别的：别把选中抢回来
+  clSave(o, clReplace(o, nc), T("片段：AI 延伸"), keep ? c.id : undefined);
+  if (keep) S.clipSel = { oid: o.id, cid: c.id, ext: kind };          // 存完仍选中这段 AI 延伸
+  renderTimePanel();
+};
+$("#tpPrompt").addEventListener("blur", () => { setTimeout(() => { tpPromptFor = null; }, 0); });   // change 先于 blur 触发：等它用完再清
+$("#tpZones").onclick = () => toggleZones();
+$("#tpAlpha").onclick = () => { toggleMaskView(); window.uiSyncTools?.(); };
 
 // 点时间轴 / 「时间」面板以外的地方：Delete 不再删片段（删图层照旧）
 addEventListener("mousedown", (e) => {
-  if (!e.target.closest?.("#objBars .clip, #objBars .cext, #timePanel, #splitBtn")) S.clipFocus = null;
+  if (!e.target.closest?.("#objBars .clip, #objBars .cext, #timePanel, #transport, #layerMenu")) S.clipFocus = null;
 }, true);
 
 // ---------- 播放头竖线贯穿图层轨道；点轨道空白处 / 拖 = 换帧 ----------
@@ -380,6 +474,26 @@ function clSplit(o, t = S.fi ?? S.i) {                               // 在第 t
   const { post, post_p, ...c1 } = { ...c, len: t - c.at };
   clSave(o, [...clReplace(o, c1), c2], T("片段：分割"), c2.id);
 }
+function clFillRoom(o, c, kind) {                                    // AI 填补能补多少帧：按服务端 clips.ext_spans 的规则真算一遍（别的行的片段、别的片段已有的延伸都占帧）
+  const n = S.d.n, list = clList(o).map((x) => (x.id === c.id ? { ...x, [kind]: n } : x));
+  const x = clipExtSpans(list, n).find((y) => y.cid === c.id && y.kind === kind);
+  return x ? x.b - x.a + 1 : 0;
+}
+function clFill(o, c, kind) {                                         // AI 填补（12-08 用户定）：不切开片段，在它前面 / 后面补满空档，交给 AI 按描述演
+  if (clIsBg(o)) return;
+  const k = clFillRoom(o, c, kind);
+  if (k < 1) return setLog(kind === "post" ? T("这个片段后面没有空档：没法向后填补") : T("这个片段前面没有空档：没法向前填补"), true);
+  const nc = { ...c, [kind]: k, ...(c.pre || c.post ? {} : { ext_w: FILL_W }) };   // 框左右放宽：已经有延伸就沿用它的，否则 0.1（原地演）
+  clSave(o, clReplace(o, nc), kind === "post" ? T("片段：AI 填补（向后）") : T("片段：AI 填补（向前）"), c.id);
+  S.clipSel = { oid: o.id, cid: c.id, ext: kind };                    // 选中补出来的那段：右栏只显示它的帧数和描述
+  clFocusDesc(kind);
+}
+function clFocusDesc() {                                             // 光标进时间轴工具栏的描述框（点斜线块 / AI 填补以后，12-09 用户定）；右栏也切到「时间」
+  renderTimePanel();
+  window.uiOpenGroup?.("time");
+  setTimeout(() => { const i = $("#tpPrompt"); if (i && !i.disabled && i.offsetParent) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 200);   // 等右栏按新的延伸重画完；光标放在最后（已有的描述不被一打字就盖掉）
+}
+const FILL_W = 0.1;                                                  // AI 填补的框左右放宽（原地演；测试 12-08）
 function clHoldN() {                                                 // 「定格 N 帧」的 N（面板上的数字，默认 24）
   const v = Math.round(+$("#clHoldN").value);
   return Number.isFinite(v) && v >= 1 ? v : 24;
@@ -424,6 +538,12 @@ function clDup(o, c) {                                                // 副本�
 function clDelete(o) {
   const c = clSel(o);
   if (!c) return;
+  const ext = S.clipSel.ext;
+  if (ext && c[ext]) {                                               // 选中的是 AI 延伸：只去掉这段延伸
+    const nc = { ...c }; delete nc[ext]; delete nc[ext + "_p"];
+    if (!nc.pre && !nc.post) delete nc.ext_w;
+    return clSave(o, clReplace(o, nc), T("片段：删除 AI 延伸"), c.id);
+  }
   clSave(o, clList(o).filter((x) => x.id !== c.id), T("片段：删除"), null);
 }
 function clipKey(e, ctrl) {                                          // 04-interact.js 的快捷键先问这里；处理了返回 true
@@ -443,7 +563,21 @@ function clipKey(e, ctrl) {                                          // 04-inter
 }
 
 // ---------- 「时间」面板：选中片段的时间位置 / 播放方式 / AI 延伸（renderTimePanel 末尾调用；2026-12-06 用户看样张定的排法） ----------
-const clPanelClip = (o) => clSel(o) || clAtPlayhead(o);               // 面板上改的那个片段：选中的；没选 = 播放头上最上面的
+const clPanelClip = (o) => clPanelItem(o)?.c || null;               // 面板上改的那个片段（选中的是 AI 延伸时 = 它挂着的片段）
+function clPanelItem(o, t = S.fi ?? S.i) {                           // 面板上的那一段：{c, ext}，ext = "pre" / "post" 表示选中的是这个片段的 AI 延伸（界面上当单独一段，存法不变）
+  const c = clSel(o);
+  if (c) return { c, ext: S.clipSel.ext && c[S.clipSel.ext] ? S.clipSel.ext : null };
+  const b = clAtPlayhead(o, t);
+  if (b) return { c: b, ext: null };
+  const L = clList(o), x = clIsBg(o) ? null : clipExtSpans(L, S.d.n).find((y) => t >= y.a && t <= y.b);   // 播放头在 AI 延伸里
+  return x ? { c: L.find((y) => y.id === x.cid), ext: x.kind } : null;
+}
+function clItems(o) {                                                // 列表里的各段：片段 + AI 延伸（各算一段），按开始帧排
+  const L = clList(o), it = L.map((c) => ({ c, ext: null, a: c.at, b: c.at + c.len - 1 }));
+  if (!clIsBg(o)) for (const x of clipExtSpans(L, S.d.n)) it.push({ c: L.find((y) => y.id === x.cid), ext: x.kind, a: x.a, b: x.b });
+  return it.sort((p, q) => p.a - q.a || (p.ext ? 1 : 0) - (q.ext ? 1 : 0));
+}
+const clItemName = (k, ext) => (uiLanguage === "en" ? `Clip ${k + 1}${ext ? " · AI" : ""}` : `片段 ${k + 1}${ext ? " · AI" : ""}`);
 // 同步（用户定）：同步原视频 = 成片第几帧就用原视频第几帧（1×、不倒放）；开始帧同步 = 原视频起点 = 成片开始帧；结束帧同步 = 原视频终点 = 成片结束帧。
 // 勾不勾按数据算（对上了就是勾上的）；用户取消勾选的记在这次打开页面里（不存）。勾上 = 把原视频起点挪过去对上；勾着时改成片的开始 / 结束帧，保持对上。
 const clUnsync = new Set();
@@ -469,18 +603,21 @@ function clMapHtml(c, n, ext, src) {                                  // 成片 
   return h;
 }
 function renderClipProps(o) {
-  const ok = o && canRetime(o) && S.d, c = ok ? clPanelClip(o) : null;
+  const ok = o && canRetime(o) && S.d, item = ok ? clPanelItem(o) : null, c = item ? item.c : null, xk = item ? item.ext : null;
   $("#clipProps").hidden = !c;
   const t = S.fi ?? S.i;
   if (S.d) $$("#rtClips .cl-mini em").forEach((em) => { em.style.left = fx(t) + "%"; });   // 迷你时间轴的播放头跟着换帧
   ["#clSplit", "#clDup", "#clMerge", "#clDel"].forEach((id) => { $(id).disabled = !c; });
-  if (!c) return;
-  if (!clSel(o) && !(S.clipSel && S.clipSel.oid === "bg")) S.clipSel = { oid: o.id, cid: c.id };   // 没点过片段：默认是播放头上的那个（选中的是背景片段：不改，Ctrl+B / Delete 照旧作用在背景上）
-  const en = uiLanguage === "en", L = clList(o), k = L.findIndex((x) => x.id === c.id), n = S.d.n;
-  const clipName = en ? `Clip ${k + 1}` : `片段 ${k + 1}`;
-  $("#timeName").innerHTML = `<span>${esc(o.name)}</span> · <span>${en ? `clip ${k + 1} / ${L.length}` : `片段 ${k + 1} / ${L.length}`}</span>`;   // 名字单独一段（图层名不翻译）
+  if (!c) return renderTransport();
+  if (!clSel(o) && !(S.clipSel && S.clipSel.oid === "bg")) S.clipSel = { oid: o.id, cid: c.id, ...(xk ? { ext: xk } : {}) };   // 没点过片段：默认是播放头上的那段（选中的是背景片段：不改，Ctrl+B / Delete 照旧作用在背景上）
+  const en = uiLanguage === "en", L = clList(o), n = S.d.n, items = clItems(o);
+  const k = items.findIndex((x) => x.c.id === c.id && x.ext === xk), clipName = clItemName(k, xk);
+  $("#timeName").innerHTML = `<span>${esc(o.name)}</span> · <span>${en ? `clip ${k + 1} / ${items.length}` : `片段 ${k + 1} / ${items.length}`}${xk ? " · AI" : ""}</span>`;   // 名字单独一段（图层名不翻译）
+  const show = (id, on) => { $(id).style.display = on ? "" : "none"; };   // 这几行 CSS 有 display，hidden 盖不住
+  show("#clPosSec", !xk); show("#clPlaySec", !xk);                   // 选中的是 AI 延伸：只显示它自己的帧数、描述、框左右放宽
+  show("#clPreRow", xk !== "post"); show("#clPostRow", xk !== "pre");
   $("#clPosTitle").textContent = `${clipName} · ${T("时间位置")}`;
-  $("#clExtTitle").textContent = `${clipName} · ${T("AI 延伸")}`;
+  $("#clExtTitle").textContent = `${xk ? clItemName(k, null) : clipName} · ${T("AI 延伸")}`;
   const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
   const hold = c.speed === 0, ext = clipExtSpans(L, n).filter((x) => x.cid === c.id);
   set("#clAt", c.at); set("#clEnd", c.at + c.len - 1); set("#clSrc", c.src);
@@ -509,11 +646,14 @@ function renderClipProps(o) {
   set("#clPre", c.pre || 0); set("#clPost", c.post || 0);
   set("#clPreP", c.pre_p || ""); set("#clPostP", c.post_p || "");
   $("#clPreP").disabled = !c.pre; $("#clPostP").disabled = !c.post;
-  setHtml("#clExtMap", clMapHtml(c, n, ext, false));
+  set("#clExtW", c.ext_w ?? 1); $("#clExtW").disabled = !(c.pre || c.post);   // 框左右放宽 ×（没有 = 1，服务端 clips.EXT_PAD_X）
+  setHtml("#clExtMap", clMapHtml(c, n, xk ? ext.filter((x) => x.kind === xk) : ext, false));
   const own = clipOwn(c);
   $$("#clOwnSw [data-own]").forEach((b) => { const on = (b.dataset.own === "1") === own; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
-  $("#clSplit").disabled = !(t > c.at && t < c.at + c.len);
-  $("#clMerge").disabled = !clMergeNext(o, c);
+  $("#clSplit").disabled = !!xk || !(t > c.at && t < c.at + c.len);
+  $("#clMerge").disabled = !!xk || !clMergeNext(o, c);
+  $("#clDup").disabled = !!xk;
+  renderTransport();                                                  // 时间轴上面的工具栏跟着选中的片段 / 播放头
 }
 function clEditSel(fn, label) {
   const o = selected()[0], c = o && clPanelClip(o);
@@ -600,6 +740,13 @@ function clSetExt(kind) {                                             // AI 延�
     return nc;
   }, T("片段：AI 延伸"));
 }
+$("#clExtW").onchange = () => clEditSel((c) => {                      // 框左右放宽 ×：0–3，1 = 默认（不写）
+  const v = Math.round(Math.max(0, Math.min(3, +$("#clExtW").value || 0)) * 1000) / 1000;
+  if (v === (c.ext_w ?? 1)) return null;
+  const nc = { ...c };
+  if (v === 1) delete nc.ext_w; else nc.ext_w = v;
+  return nc;
+}, T("片段：框左右放宽"));
 $("#clPre").onchange = () => clSetExt("pre");
 $("#clPost").onchange = () => clSetExt("post");
 $("#clPreP").onchange = () => clSetExt("pre");
@@ -607,6 +754,6 @@ $("#clPostP").onchange = () => clSetExt("post");
 for (const id of ["#clPreP", "#clPostP", "#clHoldN"]) $(id).addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") e.target.blur(); });
 $("#clSplit").onclick = () => { const o = selected()[0]; if (o && canRetime(o)) clSplit(o); };
 $("#clFreeze").onclick = () => { const o = selected()[0]; if (o && canRetime(o)) clFreeze(o); };
-$("#clDel").onclick = () => { const o = selected()[0], c = o && canRetime(o) && clPanelClip(o); if (c) { S.clipSel = { oid: o.id, cid: c.id }; clDelete(o); } };
+$("#clDel").onclick = () => { const o = selected()[0], it = o && canRetime(o) && clPanelItem(o); if (it) { S.clipSel = { oid: o.id, cid: it.c.id, ...(it.ext ? { ext: it.ext } : {}) }; clDelete(o); } };
 $("#clDup").onclick = () => { const o = selected()[0], c = o && clPanelClip(o); if (c && canRetime(o)) clDup(o, c); };
 $("#clMerge").onclick = () => { const o = selected()[0], c = o && clPanelClip(o); if (c && canRetime(o)) clMerge(o, c); };

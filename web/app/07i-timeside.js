@@ -15,7 +15,7 @@ const tlNum = (id) => { const v = Math.round(+$(id).value); return Math.max(0, M
 $("#tlFrame").onchange = () => { if (!S.d) return; S.i = tlNum("#tlFrame"); draw(); };
 $("#tlStart").onchange = () => { if (!S.d) return; S.start = Math.min(tlNum("#tlStart"), S.end); draw(); renderTlPanel(); };
 $("#tlEnd").onchange = () => { if (!S.d) return; S.end = Math.max(tlNum("#tlEnd"), S.start); draw(); renderTlPanel(); };
-$("#tlTrim").onclick = () => $("#trimBtn").click();
+$("#tlTrim").onclick = () => trimSelection();
 
 // ---------- 片段面板里的「<主体> · 蒙版帧范围」（2026-12-06 用户定：只列选中主体的主体扩绘区 / 主体局部保留） ----------
 // 面板上这个片段单独设置了 = 列它自己的那份（片段的 m，帧范围按片段开头算），否则 = 图层的。全局的蒙版图层（空区蒙版等）在时间轴色条和蒙版分区里改。

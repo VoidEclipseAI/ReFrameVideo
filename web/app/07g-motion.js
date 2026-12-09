@@ -119,7 +119,7 @@ function motionUp() {
   motionSetKey(o, D.f, D.box, isKey ? (D.kind === "move" ? T("运动蒙版：移动关键帧") : T("运动蒙版：改关键帧大小")) : T("运动蒙版：加关键帧"));
 }
 
-// ---------- 关键帧右键菜单：快慢 / 删除（时间轴 ◆ 和画面上的关键帧点共用）----------
+// ---------- 关键帧右键菜单：快慢 / 删除（画面上的关键帧点）----------
 function motionKeyMenu(o, n, x, y) {
   const m = $("#layerMenu"), q = o.track[n];
   m.innerHTML = `<div class="note">${FR(q.f)}</div>` +
@@ -145,7 +145,7 @@ $("#stage").addEventListener("contextmenu", (e) => {
   motionKeyMenu(o, +mk, e.clientX, e.clientY);
 });
 
-// ---------- 时间轴上的 ◆：拖 = 改帧号（不能落在别的关键帧上），点 = 播放头跳过去，右键 = 快慢 / 删除 ----------
+// ---------- 时间轴上的 ◆：拖 = 改帧号（不能落在别的关键帧上），点 = 播放头跳过去（快慢 / 删除在蒙版面板的关键帧列表；时间轴不用右键，12-08） ----------
 $("#objBars").addEventListener("mousedown", (e) => {
   const d = e.target.closest(".mk"), bar = d && d.closest(".bar");
   if (!d || !bar || !S.d || e.button !== 0) return;
@@ -177,15 +177,8 @@ $("#objBars").addEventListener("mousedown", (e) => {
   };
   addEventListener("mousemove", move); addEventListener("mouseup", up);
 });
-$("#objBars").addEventListener("contextmenu", (e) => {
-  const d = e.target.closest(".mk"), bar = d && d.closest(".bar");
-  if (!d || !bar) return;
-  e.preventDefault();
-  const o = obj(bar.dataset.oid);
-  if (o && o.track && o.track[+d.dataset.mk]) motionKeyMenu(o, +d.dataset.mk, e.clientX, e.clientY);
-});
 function motionBarKeys(o) {                                        // 时间轴色条上的 ◆（renderLayers 调）
-  return o.track.map((q, n) => `<i class="mk ${q.ease && q.ease !== "linear" ? "eased" : ""}" data-mk="${n}" style="left:${fx(q.f)}%" title="${FR(q.f)} · ${T(EASE_NAME[q.ease] || "匀速")}${T("（拖动改帧，点一下跳过去，右键改快慢 / 删除）")}"></i>`).join("");
+  return o.track.map((q, n) => `<i class="mk ${q.ease && q.ease !== "linear" ? "eased" : ""}" data-mk="${n}" style="left:${fx(q.f)}%" title="${FR(q.f)} · ${T(EASE_NAME[q.ease] || "匀速")}${T("（拖动改帧，点一下跳过去；快慢 / 删除在蒙版面板）")}"></i>`).join("");
 }
 
 // ---------- 蒙版面板：物体描述 + 关键帧列表（renderProps 调）----------

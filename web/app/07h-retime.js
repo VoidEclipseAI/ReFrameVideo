@@ -34,7 +34,8 @@ function clipExtSpans(cl, n) {                                       // AI 延�
       for (let t = kind === "post" ? c.at + c.len : c.at - 1; ts.length < k && t >= 0 && t < n && !used[t]; t += step) ts.push(t);
       if (!ts.length) continue;
       for (const t of ts) used[t] = true;
-      out.push({ cid: c.id, kind, a: Math.min(...ts), b: Math.max(...ts), src: kind === "post" ? clipFrame(c, c.at + c.len - 1) : c.src, text: c[kind + "_p"] || "" });
+      out.push({ cid: c.id, kind, a: Math.min(...ts), b: Math.max(...ts), src: kind === "post" ? clipFrame(c, c.at + c.len - 1) : c.src, text: c[kind + "_p"] || "",
+                 pad: c.ext_w ?? 1 });                                // 框左右放宽 ×（同服务端 clips.EXT_PAD_X）
     }
   }
   return out;
@@ -189,13 +190,16 @@ function renderTimePanel() {
   $("#timeName").textContent = o ? o.name : "";
   const en = uiLanguage === "en";
   $("#clListSec").hidden = !ok;
-  const L = ok ? clList(o) : [], sel = ok ? clPanelClip(o) : null, n = S.d.n, ext = ok ? clipExtSpans(L, n) : [];
-  $("#clCount").textContent = !ok ? "" : en ? `${L.length} clip${L.length > 1 ? "s" : ""}` : `${L.length} 段`;
+  const L = ok ? clList(o) : [], item = ok ? clPanelItem(o) : null, n = S.d.n, ext = ok ? clipExtSpans(L, n) : [], items = ok ? clItems(o) : [];
+  $("#clCount").textContent = !ok ? "" : en ? `${items.length} clip${items.length > 1 ? "s" : ""}` : `${items.length} 段`;
   const pc = (f) => (n > 1 ? (f / (n - 1)) * 100 : 0);
-  $("#rtClips").innerHTML = L.map((c, k) =>
-    `<div class="cl-blk${sel && sel.id === c.id ? " on" : ""}" data-cid="${esc(c.id)}" title="${T("点一下选中这个片段")}">` +
-    `<b>${en ? `Clip ${k + 1}` : `片段 ${k + 1}`}</b><div class="cl-mini">${clMiniBar(c, n, ext.filter((x) => x.cid === c.id))}<em style="left:${pc(S.fi ?? S.i)}%"></em></div>` +
-    `<span class="cl-fr">${c.at}–${c.at + c.len - 1} ${clTags(c)}</span></div>`).join("");
+  $("#rtClips").innerHTML = items.map((x, k) => {                    // AI 延伸也单独算一段（存法不变，挂在它前 / 后那个片段上）
+    const on = item && item.c.id === x.c.id && item.ext === x.ext;
+    const mini = x.ext ? `<i class="ai" style="left:${pc(x.a)}%;width:${Math.max(pc(x.b) - pc(x.a), 1)}%"></i>` : clMiniBar(x.c, n, []);
+    return `<div class="cl-blk${on ? " on" : ""}" data-cid="${esc(x.c.id)}"${x.ext ? ` data-ext="${x.ext}"` : ""} title="${T("点一下选中这个片段")}">` +
+      `<b>${clItemName(k, x.ext)}</b><div class="cl-mini">${mini}<em style="left:${pc(S.fi ?? S.i)}%"></em></div>` +
+      `<span class="cl-fr">${x.a}–${x.b} ${x.ext ? "" : clTags({ ...x.c, pre: 0, post: 0 })}</span></div>`;
+  }).join("");
   $("#rtReset").disabled = !(ok && o.clips);
   let note = "";
   if (!o) note = T("选中一个图层");
@@ -213,7 +217,7 @@ function renderTimePanel() {
 $("#rtClips").addEventListener("click", (e) => {                     // 点一块 = 选中这个片段
   const row = e.target.closest("[data-cid]"), o = selected()[0];
   if (!row || !o) return;
-  S.clipSel = { oid: o.id, cid: row.dataset.cid };
+  S.clipSel = { oid: o.id, cid: row.dataset.cid, ...(row.dataset.ext ? { ext: row.dataset.ext } : {}) };
   S.clipFocus = "clip";
   renderLayers(); draw();
 });

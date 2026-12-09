@@ -25,6 +25,8 @@ MASK_OPTS_V1 = ("hole_rect", "box_redraw", "edge_fill")
 # 2026-11-10 加：空区扩展（原位置的洞往外扩 / 往里收 N 原片像素）、空区时间扩展（洞取前后 ±N 帧的并集）
 # 2026-11-10 再加：轮廓重绘（这个图层现在位置外面一圈 N 原片像素重绘、不涂灰，像融合带；抠图和洞都不变）
 MASK_OPTS = MASK_OPTS_V1 + ("hole_dilate", "hole_t", "ring_redraw")
+# 背景换了时间、没动过的图层留的洞：扣掉人形时先补上不超过直径 N 原片像素的内部小孔（_sources，2026-12-07）
+BG_HOLE_FILL = 24
 # 2026-11-04 用户定删掉（代码快照在 temp/snapshot_20261104_重绘简化前/）：重绘框（蓝框）+ 重绘框外扩、接触区宽度、
 # 整块遮挡物、自动补被挡缺口、前后帧合并、洞圆滑。旧项目里存的这些字段不再读。
 ZONE_COLORS = {REDRAW: (55, 138, 221), EMPTY: (226, 75, 74), BODY: (40, 210, 90), TRANS: (240, 160, 160)}
@@ -299,8 +301,9 @@ class _Layout:
                 iid, bb = f"{o['id']}{CL.INST}{x['cid']}", boxes[x["src"]] if 0 <= x["src"] < len(boxes) else None
                 if not bb or iid not in shown_ids:
                     continue
-                bw, bh = bb[2] - bb[0], bb[3] - bb[1]            # 左右各放宽一倍宽、上下各放宽一点（人能在框里走一段）
-                big = [bb[0] - bw, bb[1] - bh * CL.EXT_PAD_Y, bb[2] + bw, bb[3] + bh * CL.EXT_PAD_Y]
+                bw, bh = bb[2] - bb[0], bb[3] - bb[1]            # 左右各放宽 ext_w 倍宽、上下各放宽一点（人能在框里走一段）
+                px = x.get("pad", CL.EXT_PAD_X)                  # 片段的「框左右放宽 ×」
+                big = [bb[0] - bw * px, bb[1] - bh * CL.EXT_PAD_Y, bb[2] + bw * px, bb[3] + bh * CL.EXT_PAD_Y]
                 self.exts.setdefault(iid, []).append((x["kind"], big, x["a"], x["b"], x["text"]))
         # 主体身上要留空的部分：轮廓重绘为负数（贴边一圈）、主体局部保留（范围外）。没移动的主体也生效
         self.shrink = {o["id"]: -float(o["ring_redraw"]) for o in self.shown if float(o.get("ring_redraw") or 0) <= -1}
@@ -559,11 +562,20 @@ class _Layout:
 
         def add(oid, m):
             out[oid] = out[oid] | m if oid in out else m
+        solid = None
         for o in self.lifted_i(i):                       # 原位置：空出来的洞 = 空区（粗剪里涂灰，完全重绘；不铺全景图、不模糊填充）
             b = self._hole_src(o, i)
             if b.any():                                  # 空区改成方块（不留人形：H3 / Qwen 会照人形空洞画出人）
+                # 只因背景换了时间才留洞的图层（没动过）：洞扣掉「补满小孔的人形」。抠图里针尖大的小孔不然会变成身上的灰点，
+                # H3 按 32 px 格 × 4 帧取 max，身体跟着被重画、闪烁（2026-12-07 用户定）。大的空隙（胳膊和身体之间、飞过的纸）照旧是洞
+                if o in self.bgholes:
+                    if solid is None:
+                        solid = fill_small_holes(covered, BG_HOLE_FILL * self.s)
+                    cov = solid
+                else:
+                    cov = covered
                 # 往里收（空区扩展为负）最多收到这一帧物体自己的轮廓：原来的人不能从洞里露出来（和预览一样）
-                add(o["id"], (self._hole_grow(o, self._hole_shape(o, b)) | self.hole(o["id"], i)) & ~covered)
+                add(o["id"], (self._hole_grow(o, self._hole_shape(o, b)) | self.hole(o["id"], i)) & ~cov)
         for oid, lst in self.exts.items():                # AI 延伸：片段第一帧 / 最后一帧放宽后的外接框（跟着片段变换）= 空区，提示词里写成这个主体
             for kind, bb, a, b, _ in lst:
                 if a <= i <= b:
@@ -588,7 +600,13 @@ class _Layout:
             r = int(round(float(o.get("ring_redraw") or 0) * self.s))
             if r >= 1 and pl[o["id"]].any():
                 k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-                add(o["id"], (cv2.dilate(pl[o["id"]].astype(np.uint8), k) > 0) & ~covered)
+                if o in self.bgholes:                    # 同上：背景换了时间的图层，人身上的小孔不算「外面一圈」
+                    if solid is None:
+                        solid = fill_small_holes(covered, BG_HOLE_FILL * self.s)
+                    cov = solid
+                else:
+                    cov = covered
+                add(o["id"], (cv2.dilate(pl[o["id"]].astype(np.uint8), k) > 0) & ~cov)
         return out, bands
 
     def _edge_fill(self, o, i):
@@ -876,6 +894,18 @@ def zone_overlay_map(project, i, sig, lock=None):
     if i not in L.zmaps:
         L.zmaps[i] = L.zone_fn(i)
     return L.zmaps[i]
+
+
+def fill_small_holes(m, d):
+    """补上面积不超过直径 d px 圆的内部小孔（不碰贴着画面边的空隙），同 project.clean_masks 的 fill_holes，单帧。"""
+    if d <= 0 or not m.any():
+        return m
+    area = np.pi * (d / 2) ** 2
+    n, lab, st, _ = cv2.connectedComponentsWithStats((~m).astype(np.uint8), connectivity=4)
+    H, W = m.shape
+    small = [c for c in range(1, n) if st[c, 4] <= area and st[c, 0] > 0 and st[c, 1] > 0
+             and st[c, 0] + st[c, 2] < W and st[c, 1] + st[c, 3] < H]
+    return m | np.isin(lab, small) if small else m
 
 
 def rect_blocks(b, k):

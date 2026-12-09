@@ -226,7 +226,7 @@ def start_job(fn, name=None, pid=None):
 
 # ---------- 项目 ----------
 
-API_VERSION = 278       # 前端会检查：服务端比页面旧时提示重启
+API_VERSION = 283       # 前端会检查：服务端比页面旧时提示重启
 
 
 @app.get("/api/info")

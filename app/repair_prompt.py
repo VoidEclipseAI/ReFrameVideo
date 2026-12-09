@@ -154,6 +154,7 @@ def ext_holes(layout, log):
     """图层片段的 AI 延伸（clips.ext_spans）：每块 → 一条 {where, what, move: True, act, when}（主体 = 图层的识别词，act = 用户写的这几帧在做什么），
     和那一块在补瑕疵分块里的名字（这块不问 VL：VL 只会答背景）。"""
     from project import obj_word
+    from clips import INST as CL_INST
     out, names = [], set()
     if layout is None:
         return out, names
@@ -162,15 +163,16 @@ def ext_holes(layout, log):
         o = next(x for x in layout.objs if x["id"] == oid)
         word = obj_word(o)
         for kind, bb, a, b, text in lst:
-            cx = (bb[0] + bb[2]) / 2                     # 框按片段变换摆到现在的位置后再说在哪边（移动过的副本不在原来那边）
-            box = layout._ext_box(oid, bb) if hasattr(layout, "_ext_box") else None
-            if box is not None and box.any():
-                xs = np.nonzero(box.any(0))[0]
-                cx = (xs[0] + xs[-1]) / 2 / box.shape[1] * W
-            where = f"that stays {_side(cx, W)} of the frame"
+            cx = (bb[0] + bb[2]) / 2                     # 框中心按片段变换摆到现在的位置后再说在哪边（移动过的副本不在原来那边）；
+            M = getattr(layout, "Ms", {}).get(oid)         # 不用放宽后的框量：两边被画面截掉后中心会跑到中间（12-08 car 两人都成了 centre）
+            if M is not None:
+                s_ = getattr(layout, "s", 1.0)
+                cx = float((M[0, 0] * cx * s_ + M[0, 1] * (bb[1] + bb[3]) / 2 * s_ + M[0, 2]) / s_)
+            fr = layout.project.data.get("frame") or {"x": 0, "w": W}   # 左右按输出画框说（同 prompt_format.facts）：扩 / 裁画框后原视频宽不再是画面宽
+            where = f"that stays {_side(cx - fr.get('x', 0), fr.get('w', W))} of the frame"
             when = f"from {a / fps:.1f} s to {(b + 1) / fps:.1f} s"
             out.append(dict(where=where, what=word if word.lower().startswith(("a ", "an ", "the ")) else "the " + word, move=True,
-                            act=text.strip().rstrip("."), when=when))   # fill_prompt 会写「the same <词> throughout」
+                            act=text.strip().rstrip("."), when=when, layer=oid.split(CL_INST, 1)[0]))   # layer：fill_prompt 并进这个图层原来的 Subject   # fill_prompt 会写「the same <词> throughout」
             names.add(o["name"] + _EXT[kind])
             log(f"  图层「{o['name']}」{'往前' if kind == 'pre' else '往后'}加第 {a}–{b} 帧：画同一个 {word}（{where}）{('：' + text) if text else ''}")
     return out, names

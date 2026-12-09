@@ -515,11 +515,8 @@ function maskCanvas(z, k, W, H) {                                  // 区号在 
   z[ck] = c;
   return c;
 }
-const HINT0 = $("#hint").textContent;
 function drawZones() {
   const cv = $("#zoneCv"), show = S.zones && !S.compare && !S.refine && (S.tab === "video" || !!imgEditing()) && !S.stillShow;
-  $("#hint").textContent = !S.zones && S.d && anyLifted()                    // 关掉了重绘范围：提醒怎么打开
-    ? T("按 M 显示重绘范围，按 A 看选中图层的抠图") : HINT0;
   $("#zoneBtn").classList.toggle("on", S.zones);
   document.body.classList.toggle("zones-on", show);              // 画幅里原视频外的部分（扩图）也标成完全重绘
   $("#zoneLegend").hidden = !show;

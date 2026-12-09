@@ -153,15 +153,27 @@
       </div>
     </div>
     <div id="transport">
-      <button id="playBtn" class="play" data-icon="play" title="播放（空格）" aria-label="播放"></button>
+      <button id="playBtn" class="icon-btn play" data-icon="play" title="播放（空格）" aria-label="播放"></button>
       <span id="counter">0 / 0</span>
       <button id="firstFrameBtn" class="icon-btn" data-icon="skip-back" title="第一帧" aria-label="第一帧"></button>
       <button id="lastFrameBtn" class="icon-btn" data-icon="skip-forward" title="最后一帧" aria-label="最后一帧"></button>
-      <button id="splitBtn" class="icon-btn" data-icon="scissors" title="分割（Ctrl+B）：在播放头切开选中的片段" aria-label="分割"></button>
-      <button id="cacheBtn" class="icon-btn" data-icon="zap" title="缓存整段" aria-label="缓存整段"></button>
-      <button id="trimBtn" class="icon-btn" data-icon="range-out" title="切出选区：只留蓝色选区，另存新项目" aria-label="切出选区"></button>
+      <span class="tp-sep"></span>
+      <button id="splitBtn" class="icon-btn txt" data-icon="scissors" title="在播放头切开片段（Ctrl+B）" aria-label="分割"><span class="tp-l">分割</span></button>
+      <button id="tpMerge" class="icon-btn txt" data-icon="merge" title="和紧接着的下一段接回一段" aria-label="合并"><span class="tp-l">合并</span></button>
+      <button id="tpReset" class="icon-btn txt" data-icon="rotate-ccw" title="完全复原这个图层：去掉所有片段，回到原来的时间" aria-label="复原"><span class="tp-l">复原</span></button>
+      <span class="tp-sep"></span>
+      <span id="tpTarget" class="tp-tgt"></span>
+      <input type="text" id="tpPrompt" class="tp-prompt" maxlength="300" hidden placeholder="这几帧他在做什么（英文），如 keeps walking and leaves the frame" title="AI 延伸的描述：这几帧这个人在做什么（英文），回车保存" aria-label="AI 延伸的描述">
+      <button id="tpSpeed" class="icon-btn txt" data-icon="gauge" title="变速：选档位，或在最后一行自己填" aria-label="变速"><span id="tpSpeedV">1×</span><span class="tp-caret" data-icon="chevron-down"></span></button>
+      <span class="tp-pair"><button id="tpFreeze" class="icon-btn txt" data-icon="freeze" title="在播放头插入定格" aria-label="定格"><span id="tpFreezeV" class="tp-l">定格 24 帧</span></button><button id="tpFreezeN" class="icon-btn" data-icon="chevron-down" title="定格几帧" aria-label="定格几帧"></button></span>
+      <button id="tpRev" class="icon-btn txt" data-icon="reverse" title="倒放（开关）" aria-label="倒放"><span class="tp-l">倒放</span></button>
+      <button id="tpFill" class="icon-btn txt" data-icon="sparkles" title="AI 填补：在这个片段前面或后面补到空档，交给 AI 按描述演（不切开片段）" aria-label="AI 填补"><span class="tp-l">AI 填补</span><span class="tp-caret" data-icon="chevron-down"></span></button>
       <span id="loading"></span>
-      <span class="hint" id="hint">点画面里的主体，浮动条上可以直接缩放、改边缘</span>
+      <span class="tp-right">
+        <button id="cacheBtn" class="icon-btn" data-icon="zap" title="缓存整段" aria-label="缓存整段"></button>
+        <button id="tpZones" class="icon-btn" data-icon="grid" title="重绘范围（M）：在画面上标出生成时要重画的地方" aria-label="重绘范围"></button>
+        <button id="tpAlpha" class="icon-btn" data-icon="contrast" title="Alpha 视图（A）：选中主体这一帧的抠图，黑底白色" aria-label="Alpha 视图"></button>
+      </span>
     </div>
     <div id="timeline">
       <div id="barsGrip" title="上下拖：调高 / 调低下面图层条的区域（双击恢复）"></div>
@@ -483,7 +495,7 @@
           </div>
         </div>
         <div id="clipProps" hidden>
-          <div class="cl-sec">
+          <div class="cl-sec" id="clPosSec">
             <div class="sec-title"><span id="clPosTitle"></span></div>
             <div class="cl-own-row">
               <div class="seg cl-own" id="clOwnSw" role="radiogroup" aria-label="这个片段跟随图层还是单独设置">
@@ -512,7 +524,7 @@
               <span class="sub">帧 · 负数提前、正数延迟，整段挪、长度不变</span>
             </div>
           </div>
-          <div class="cl-sec">
+          <div class="cl-sec" id="clPlaySec">
             <div class="sec-title">播放方式</div>
             <div class="cl-line" id="clSpeedRow"><span class="cl-k">速度</span>
               <div class="seg" id="clSpeedSeg"><button type="button" data-v="0.25">0.25×</button><button type="button" data-v="0.5">0.5×</button><button type="button" data-v="1">1×</button><button type="button" data-v="2">2×</button><button type="button" data-v="4">4×</button></div>
@@ -529,10 +541,11 @@
           <div class="cl-sec">
             <div class="sec-title"><span id="clExtTitle"></span>
               <details class="qhelp"><summary data-icon="help" aria-label="说明"></summary><div class="qhelp-text">在这个片段前面或后面加几帧，原视频里没有这几帧，让模型按你写的描述把这个人画出来（比如走进画面、继续往前走）。0 = 不加，这几帧这个人不出现。只加到同一个图层别的片段之间的空档里。</div></details></div>
-            <div class="cl-ext"><span class="cl-k">往前加</span><input type="number" id="clPre" min="0" step="1" title="片段前面加几帧（0 = 不加）"><span class="sub">帧</span>
+            <div class="cl-ext" id="clPreRow"><span class="cl-k">往前加</span><input type="number" id="clPre" min="0" step="1" title="片段前面加几帧（0 = 不加）"><span class="sub">帧</span>
               <input type="text" class="cl-ext-p" id="clPreP" maxlength="300" placeholder="这几帧他在做什么（英文），如 walks in from the left"></div>
-            <div class="cl-ext"><span class="cl-k">往后加</span><input type="number" id="clPost" min="0" step="1" title="片段后面加几帧（0 = 不加）"><span class="sub">帧</span>
+            <div class="cl-ext" id="clPostRow"><span class="cl-k">往后加</span><input type="number" id="clPost" min="0" step="1" title="片段后面加几帧（0 = 不加）"><span class="sub">帧</span>
               <input type="text" class="cl-ext-p" id="clPostP" maxlength="300" placeholder="这几帧他在做什么（英文），如 keeps walking and leaves the frame"></div>
+            <div class="cl-ext cl-ext-w"><span class="cl-k">框左右放宽</span><input type="number" id="clExtW" min="0" max="3" step="0.1" title="AI 画的框左右各放宽几倍人宽（原地演 0.1，要走一段 1 以上）"><span class="sub">×</span></div>
             <div class="cl-map" id="clExtMap"></div>
             <p class="sub cl-note">斜线 = AI 画的延伸。时间轴上片段两端也这样显示，能拖。</p>
           </div>

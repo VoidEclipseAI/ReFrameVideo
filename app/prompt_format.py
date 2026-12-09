@@ -326,6 +326,15 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
         f"as shown in <Picture {kfs[0][0]}>" if kfs else "as shown in <Video 1>"
 
     subs, defs_s, ret_s = 0, [], []
+    # 片段的 AI 延伸（move + layer）：同一个图层就是原来那个主体，不另开 Subject（12-08 car：同一个人被写成两个 Subject，
+    # 还写成「在画面中间、地上有影子」）。并进去的写成「这几帧 <Video 1> 里只有灰框，这个人在框里接着演」
+    main_ids = {m["id"] for m in f["main"]}
+    cont = {}
+    for h in holes:
+        if h.get("move") and h.get("layer") in main_ids:
+            cont.setdefault(h["layer"], []).append(h)
+    holes = [h for h in holes if not (h.get("move") and h.get("layer") in main_ids)]
+    cap = lambda t: t[0].upper() + t[1:]
     keys = [(m["noun"], m["side"]) for m in f["main"]]
     for i, m in enumerate(f["main"]):
         subs += 1
@@ -334,14 +343,21 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
             m["label"] = f"the {_repair_ORD[i] if i < len(_repair_ORD) else str(i + 1) + 'th'} {m['noun']} from the left"
         else:
             m["label"] = f"the {m['noun']} on the {m['side']}" if m["side"] != "centre" else f"the {m['noun']} in the centre"
+        acts = " ".join(f"{cap(h['when'])}, <Video 1> only has a grey box there and <Subject {subs}> "     # AI 延伸：那几帧没有原来的表演，按用户写的演
+                        f"{h.get('act') or 'keeps moving naturally'}, staying in the same place." for h in cont.get(m["id"], []))
         if m.get("replaced"):
             sheet = f"the reference sheet <Picture {card_of[m['id']]}>" if m["id"] in card_of else "the reference sheet"
             defs_s.append(f"<Subject {subs}> is the person on the {m['side'].replace(' side', '')} side of the frame: face, hair, "
                           f"body and clothing exactly as in {sheet}" + (f", standing as in <Picture {pics['first']}>." if "first" in pics else "."))
-            ret_s.append(f"<Subject {subs}> (appears in [Shot 1]): fully_preserved - identity, face, hair and clothing from {sheet}.")
+            ret_s.append(f"<Subject {subs}> (appears in [Shot 1]): fully_preserved - identity, face, hair and clothing from {sheet}."
+                         + (f" {acts}" if acts else ""))   # 换了人又加了 AI 延伸：这几帧的动作也要写（不然和 summary 对不上）
             continue
         src = look + (f" and the reference sheet <Picture {card_of[m['id']]}>" if m["id"] in card_of else "")
         defs_s.append(f"<Subject {subs}> is {m['label']} of the frame, {src}.")
+        if acts:
+            ret_s.append(f"<Subject {subs}> (appears in [Shot 1]): partially_preserved - same face, hair and clothing throughout; "
+                         f"wherever <Video 1> shows <Subject {subs}>, pose, gestures and motion are exactly as in <Video 1>, frame by frame. {acts}")
+            continue
         ret_s.append(f"<Subject {subs}> (appears in [Shot 1]): "
                      + ("partially_preserved - same face, hair and clothing throughout; pose, gestures and motion exactly as in "
                         "<Video 1>, frame by frame; only the light, colour and shadow on them are re-rendered to fit the scene."
@@ -388,6 +404,10 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
             else "correct and are kept as they are")
     box = " ".join(f"Its moving grey box {h['where']} is where <Subject {n_}> is: <Subject {n_}> moves inside it, and the rest of the box is the "
                    f"scene behind <Subject {n_}>." for n_, h in mv)
+    at_ = lambda m: "in the centre" if m["side"] == "centre" else f"on the {m['side'].replace(' side', '')} side"   # 中间那个人不写「centre side」
+    box = " ".join([box] + [f"{cap(h['when'])}, its grey box {at_(m)} is where <Subject {m['sub']}> is: "
+                            f"<Subject {m['sub']}> stays in it, and the rest of the box is the scene behind <Subject {m['sub']}>."
+                            for m in f["main"] for h in cont.get(m["id"], [])]).strip()
     vid = (f"<Video 1> is a rough composite of this exact shot: the people in it, their size, position and movement are already "
            f"{kept}. Its flat grey areas are only missing pixels, not objects or people. {box} {sil}").replace("  ", " ").strip()
     defs = [vid]
@@ -411,6 +431,8 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
                (" and ends on <Picture %d>" % pics["last"] if "last" in pics else "")
     shot = f"A {camera} of {who}" if camera else f"A shot of {who}"
     mvs = " ".join(f"<Subject {n_}> moves inside the moving grey box of <Video 1>, staying in it in every frame." for n_, h in mv)
+    mvs = " ".join([mvs] + [f"{cap(h['when'])}, <Subject {m['sub']}> {h.get('act') or 'keeps moving naturally'}." for m in f["main"]
+                            for h in cont.get(m["id"], [])]).strip()
     mvd = " ".join(f"<Subject {n_}> moves naturally inside the moving grey box of <Video 1> in every frame, {h['where'].replace('that ', '')}, "
                    f"casting a soft shadow on the ground; the rest of the box is the scene behind it."
                    + (f" {h['when'][0].upper() + h['when'][1:]}, <Subject {n_}> {h['act']}." if h.get("act") else "") for n_, h in mv)
@@ -424,7 +446,8 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
     ret = ["<Video 1> (the shot itself): partially_preserved - every person, their size, position and movement stay exactly as in "
            "<Video 1>; its grey areas are filled in and anything pasted or mismatched is re-rendered to match the scene." if relight else
            "<Video 1> (the shot itself): fully_preserved - every person, their size, position and movement stay exactly as in <Video 1>; "
-           "only its grey areas are filled in."]
+           "only its grey areas are filled in."
+           + (" Where a grey box stands in for a person, that person acts as described below instead." if cont else "")]
     if "first" in pics:
         ret.append(f"<Picture {pics['first']}> ([Shot 1] first frame): fully_preserved - the shot opens on this frame.")
     if "last" in pics:
@@ -435,7 +458,12 @@ def fill_prompt(p, refs, holes, camera=None, replaced=(), relight=False):
 
     frames_ = ("A fixed camera" if camera and ("static" in camera or "fixed" in camera) else "The camera") + \
         " frames the shot exactly as in <Video 1>."
-    each = " ".join(f"<Subject {m['sub']}> stays where and as large as in <Video 1> in every frame, moving as in <Video 1>." for m in f["main"])
+    each = " ".join(f"<Subject {m['sub']}> stays where and as large as in <Video 1> in every frame, moving as in <Video 1>."
+                    if m["id"] not in cont else
+                    f"<Subject {m['sub']}> stays where and as large as in <Video 1> in every frame, moving as in <Video 1> wherever <Video 1> shows "
+                    f"<Subject {m['sub']}>. " + " ".join(f"{cap(h['when'])}, inside the grey box of <Video 1>, <Subject {m['sub']}> "
+                                                         f"{h.get('act') or 'keeps moving naturally'}." for h in cont[m["id"]])
+                    for m in f["main"])
     nothing = ("The filled areas contain nothing else: no other person, no figure, no silhouette, no shadow, "
                "no out-of-focus shape in the foreground." if fills else "")   # 和测试 facts_prompt.fill_prompt 逐字一致
     detailed = f"[Shot 1] {frames_} {each} {mvd} {fill_s} {nothing} {fix}".replace("  ", " ").strip()

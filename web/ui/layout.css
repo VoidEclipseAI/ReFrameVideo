@@ -143,7 +143,7 @@ main { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr) auto; mi
 #tabSub .dtab:hover { background: var(--glass-2); color: var(--glass-text); }
 #tabSub .dtab.on { background: var(--glass-2); color: var(--glass-text); }
 
-#transport { height: 36px; gap: 8px; flex: none; }
+#transport { min-height: 36px; flex: none; }   /* 高度和间距见 canvas.css（窄时换行） */
 #timeline { height: auto; flex: none; padding: 5px 8px; border-radius: var(--radius-l); position: relative; }
 
 /* ── 右侧：PS 式图标条 + 面板组（一次只开一组） ── */

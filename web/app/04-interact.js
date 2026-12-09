@@ -398,7 +398,7 @@ addEventListener("blur", () => { S.space = false; $("#stage").classList.remove("
 
 
 // 时间轴「切出选区」：蓝色选区以外的帧去掉，另存成新项目并打开（原项目不动，当前版本的图层、蒙版、画幅都带过去）
-$("#trimBtn").onclick = async () => {
+async function trimSelection() {   // 入口：右栏「播放与选区」的「切出选区」（07i-timeside.js）
   if (!S.d) return;
   const a = Math.min(S.start, S.end), b = Math.max(S.start, S.end);
   if (a === 0 && b === S.d.n - 1) return setLog(T("先拖时间轴上蓝色选区的两头，选出要留下的部分"), true);
@@ -411,4 +411,4 @@ $("#trimBtn").onclick = async () => {
     await api(`/api/p/${S.pid}/trim`, { json: { start: a, end: b } });
     await watchJob();
   } catch (e) { setLog(e.message, true); }
-};
+}

@@ -1229,6 +1229,8 @@ body #sidebar #layerList input.fr { min-height: 0; height: 20px; padding: 0 2px;
 .cl-ext { display: grid; grid-template-columns: 52px 56px 16px minmax(0, 1fr); align-items: center; gap: var(--sp-1) var(--sp-2); min-height: var(--h-row); margin-top: 2px; }
 .cl-ext input[type=number] { width: 56px; text-align: center; }
 .cl-ext .cl-ext-p { width: 100%; min-width: 0; }
+#timePanel .cl-ext-w { grid-template-columns: auto 56px 16px; justify-content: start; }
+#timePanel .cl-ext-w .cl-k { width: auto; }
 /* ⑤ 选中主体的蒙版帧范围（组件 .range-row） */
 #mrList .rng-fr input { width: 52px; text-align: center; }
 .cl-reset { margin-top: var(--sp-2); }
