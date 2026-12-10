@@ -15,6 +15,12 @@ ReFrameVideo is an open-source personal project that lets you freely change the 
 - **A video editor**: uses SAM 3.1 to turn the elements of a video into layers that you edit freely, as in Photoshop, with reference images to control the final shot.
 - **The ReFrameVideo LoRA**: trained on MiniMax H3, it regenerates the whole clip from your edit and fills in the gaps naturally.
 
+## What's new · 2026-12
+
+https://github.com/user-attachments/assets/757741d9-40d1-466d-810e-2af921d9495e
+
+**Layer × Timeline editing.** Every layer now has its own timeline — cut, move, trim, change speed (0.25–4×), freeze, reverse — and **AI Fill** (AI Reenact) rebuilds whatever you cut away: one shot, one person, a dozen different performances. The background track can change speed too, while the people keep playing at normal speed. See the [changelog](CHANGELOG.md).
+
 ## Features
 
 - **Detect subjects**: type a name or click in the image to cut people and objects out as layers (SAM 3.1, with optional MatAnyone2 soft edges for hair).
